@@ -15,7 +15,7 @@ use Throwable;
  */
 final class TxnConnectionTester
 {
-    public const TESTS = ['calcom', 'twilio', 'smtp', 'graph', 'geocodio', 'lead_db', 'msg_db'];
+    public const TESTS = ['calcom', 'twilio', 'smtp', 'graph', 'geocodio', 'lead_db', 'msg_db', 'ai'];
 
     /** @var array<string, mixed> config path => value to test with */
     private array $values;
@@ -37,6 +37,7 @@ final class TxnConnectionTester
                 'geocodio' => $this->geocodio(),
                 'lead_db' => $this->leadDb(),
                 'msg_db' => $this->msgDb(),
+                'ai' => $this->ai(),
             };
         } catch (Throwable $exception) {
             [$ok, $message] = [false, 'Could not connect ('.class_basename($exception).'). Check the host, network and values.'];
@@ -86,6 +87,37 @@ final class TxnConnectionTester
         $who = $response->json('data.email') ?? $response->json('data.username') ?? 'the account';
 
         return [true, "Connected to Cal.com as {$who}."];
+    }
+
+    /**
+     * AI provider: lists the models with each key that is filled in (no
+     * message is read, nothing is billed).
+     */
+    private function ai(): array
+    {
+        $openai = $this->value('automation.ai.openai_key');
+        $anthropic = $this->value('automation.ai.anthropic_key');
+
+        if ($openai === '' && $anthropic === '') {
+            return [false, 'Missing: OpenAI API key or Anthropic API key.'];
+        }
+
+        $lines = [];
+        $ok = true;
+
+        if ($openai !== '') {
+            $response = Http::withToken($openai)->acceptJson()->timeout(10)->get('https://api.openai.com/v1/models');
+            $ok = $ok && $response->successful();
+            $lines[] = $response->successful() ? 'OpenAI key works.' : "OpenAI refused the key (HTTP {$response->status()}).";
+        }
+
+        if ($anthropic !== '') {
+            $response = Http::withHeaders(['x-api-key' => $anthropic, 'anthropic-version' => '2026-10-21'])->acceptJson()->timeout(10)->get('https://api.anthropic.com/v1/models');
+            $ok = $ok && $response->successful();
+            $lines[] = $response->successful() ? 'Anthropic key works.' : "Anthropic refused the key (HTTP {$response->status()}).";
+        }
+
+        return [$ok, implode(' ', $lines)];
     }
 
     private function twilio(): array

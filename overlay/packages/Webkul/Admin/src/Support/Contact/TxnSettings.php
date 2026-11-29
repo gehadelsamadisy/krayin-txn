@@ -108,6 +108,14 @@ final class TxnSettings
             'test' => 'msg_db',
             'keys' => ['lead_triage.msg_db.username', 'lead_triage.msg_db.password'],
         ],
+        'ai' => [
+            'title' => 'AI provider',
+            'mark' => 'AI',
+            'purpose' => 'Reads customer replies to the offered times (AI reply booking). Only the key of the provider chosen on Automation is used.',
+            'note' => 'OpenAI keys are from platform.openai.com > API keys (billed per use; a ChatGPT subscription does not include API access). Anthropic keys are from console.anthropic.com. Provider, model, limits and wording are on Automation > AI reply booking.',
+            'test' => 'ai',
+            'keys' => ['automation.ai.openai_key', 'automation.ai.anthropic_key'],
+        ],
     ];
 
     public const MAILERS = ['smtp' => 'Brevo SMTP', 'graph' => 'Microsoft 365'];
@@ -351,8 +359,8 @@ final class TxnSettings
             'automation.ai.enabled' => ['automation', 'bool', 'AI reply booking', []],
             'automation.ai.provider' => ['automation', 'choice', 'AI provider', ['choices' => \Webkul\Admin\Support\Ai\AiClient::PROVIDERS]],
             'automation.ai.model' => ['automation', 'text', 'Model (empty = the default for the provider)', ['max' => 80, 'pattern' => '/^[A-Za-z0-9._:\/-]+$/', 'hint' => 'a model name like gpt-4o-mini or claude-haiku-5-5']],
-            'automation.ai.openai_key' => ['automation', 'secret', 'OpenAI API key', ['min' => 20]],
-            'automation.ai.anthropic_key' => ['automation', 'secret', 'Anthropic API key', ['min' => 20]],
+            'automation.ai.openai_key' => ['connections', 'secret', 'OpenAI API key', ['min' => 20]],
+            'automation.ai.anthropic_key' => ['connections', 'secret', 'Anthropic API key', ['min' => 20]],
             'automation.ai.min_confidence' => ['automation', 'decimal', 'Lowest confidence to act without an admin (0-1)', ['min' => 0, 'max' => 1]],
             'automation.ai.daily_limit_per_lead' => ['automation', 'int', 'AI reads per customer per day', ['min' => 1, 'max' => 50]],
             'automation.ai.max_chars' => ['automation', 'int', 'Characters of a message the AI reads', ['min' => 50, 'max' => 2000]],

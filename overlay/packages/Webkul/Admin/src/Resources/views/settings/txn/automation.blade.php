@@ -330,15 +330,21 @@
                                 placeholder="OpenAI: {{ config('automation.ai.openai_model') }} · Anthropic: {{ config('automation.ai.anthropic_model') }}" @disabled(! $canEdit)>
                             @include('admin::settings.txn.partials.field-meta', ['key' => 'automation.ai.model'])
                         </div>
-                        @foreach (['openai' => 'automation.ai.openai_key', 'anthropic' => 'automation.ai.anthropic_key'] as $provider => $key)
-                            <div class="tc-field">
-                                <label for="f-{{ $aiInput($key) }}" class="tc-label">{{ $fields[$key][2] }}</label>
-                                <input id="f-{{ $aiInput($key) }}" type="password" name="{{ $aiInput($key) }}" class="tc-input" autocomplete="new-password"
-                                    placeholder="{{ $aiKeyStatus[$provider]['source'] === 'none' ? 'Not set' : 'Set ('.$aiKeyStatus[$provider]['ends'].'): leave empty to keep it' }}" @disabled(! $canEdit)>
-                                <p class="tc-help">{{ $provider === 'openai' ? 'From platform.openai.com > API keys (billed per use; a ChatGPT subscription does not include it).' : 'From console.anthropic.com > API keys.' }}</p>
-                            </div>
-                        @endforeach
                     </div>
+
+                    @php $chosenKey = $aiKeyStatus[$values['automation.ai.provider'] === 'anthropic' ? 'anthropic' : 'openai']; @endphp
+                    <p class="tc-note" @if ($chosenKey['source'] === 'none') style="border-color: var(--tc-bad);" @endif>@include('admin::settings.txn.partials.icon', ['name' => $chosenKey['source'] === 'none' ? 'alert' : 'info', 'size' => 15])
+                        <span>
+                            API key for {{ \Webkul\Admin\Support\Ai\AiClient::PROVIDERS[$values['automation.ai.provider']] ?? 'the provider' }}:
+                            <strong>{{ $chosenKey['source'] === 'none' ? 'not set, so replies are not read' : 'set ('.$chosenKey['ends'].')' }}</strong>.
+                            The keys are on
+                            @if (bouncer()->hasPermission('settings.txn.connections'))
+                                <a href="{{ route('admin.settings.txn.connections') }}" style="color: var(--tc-brand);">Connections &gt; AI provider</a>.
+                            @else
+                                Connections &gt; AI provider.
+                            @endif
+                        </span>
+                    </p>
 
                     <div class="tc-grid">
                         @foreach (['automation.ai.min_confidence', 'automation.ai.daily_limit_per_lead', 'automation.ai.max_chars', 'automation.ai.max_rounds', 'automation.ai.max_detail_asks'] as $key)

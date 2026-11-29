@@ -787,7 +787,8 @@ customer message that the Yelp, Email replies and Incoming texts intakes save,
   times, the daily AI limit (`daily_limit_per_lead`) → AI reviews, with the
   reason; staff are notified (staff event "A customer reply needs an admin").
 - Provider: OpenAI (default `gpt-4o-mini`) or Anthropic (default
-  `claude-haiku-5-5`), switchable with the model on the Automation screen. A
+  `claude-haiku-5-5`), switchable with the model on the Automation screen; the
+  API keys (with a Test button) are on Connections > AI provider. A
   ChatGPT subscription does not include API access: the key is from
   platform.openai.com. Every channel's guard still applies to the answers.
 - Events (Event log, group "AI replies"): `ai_reply_read`, `ai_booked`,
