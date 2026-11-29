@@ -91,6 +91,11 @@ final class SmsInbox
             $personId
         );
 
+        // AI reply booking: only a number that belongs to exactly one contact.
+        if ($personId && ! $needsStaff && $body !== '') {
+            \Webkul\Admin\Support\Ai\ReplyBookingEngine::queue('sms', $leadId, (int) $personId, $body, ['number' => $from]);
+        }
+
         return ['status' => 'stored', 'id' => $id, 'lead_id' => $leadId, 'person_id' => $personId, 'needs_staff' => $needsStaff];
     }
 

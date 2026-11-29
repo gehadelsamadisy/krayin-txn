@@ -40,7 +40,7 @@ final class TxnSettings
     ];
 
     /** Guards on the Safety screen: turning one off needs this typed confirmation. */
-    public const GUARDS = ['txn.guard_email' => 'Email guard', 'txn.guard_sms' => 'SMS guard', 'txn.guard_calcom' => 'Cal.com guard', 'txn.guard_yelp' => 'Yelp reply guard'];
+    public const GUARDS = ['txn.guard_email' => 'Email guard', 'txn.guard_sms' => 'SMS guard', 'txn.guard_calcom' => 'Cal.com guard', 'txn.guard_yelp' => 'Yelp reply guard', 'txn.guard_ai_booking' => 'AI booking guard'];
 
     public const GUARD_OFF_CONFIRMATION = 'SEND TO CUSTOMERS';
 
@@ -204,6 +204,18 @@ final class TxnSettings
         ]],
     ];
 
+    /** Placeholders allowed in the AI reply booking messages (ReplyBookingEngine::template). */
+    public const AI_PLACEHOLDERS = [
+        'first_name' => "Customer's first name",
+        'time' => 'The chosen time, e.g. "Tue Dec 2, 9:00 AM"',
+        'times' => 'The new times, numbered: "1) Tue Dec 2, 9:00 AM, 2) ..."',
+        'fields' => 'The missing details, e.g. "service address and phone number"',
+        'link' => 'The booking link (empty when unknown)',
+        'company' => 'Company name',
+        'rep_name' => 'Rep name',
+        'rep_cell' => 'Rep cell',
+    ];
+
     public const FLOWS = ['standard' => 'Standard (booking link)', 'roof_report' => 'Roof report first'];
 
     /** Config values as they were before saved settings were applied. */
@@ -304,6 +316,7 @@ final class TxnSettings
             'calcom.single_test_attempt' => ['safety', 'bool', 'Only one booking-link email per test', []],
             'txn.guard_yelp' => ['safety', 'guard', 'Yelp reply guard', []],
             'automation.yelp.test_lead_ids' => ['safety', 'ids', 'Allowed test Yelp chats (Yelp lead IDs)', ['max_items' => 50]],
+            'txn.guard_ai_booking' => ['safety', 'guard', 'AI booking guard', []],
 
             // Automation (Support\Automation\Automation). All off by default.
             'automation.enabled' => ['automation', 'bool', 'Automation (master switch)', []],
@@ -335,6 +348,19 @@ final class TxnSettings
             'automation.email_intake.mark_read' => ['automation', 'bool', 'Mark imported emails as read in the mailbox', []],
             'automation.sms_intake.enabled' => ['automation', 'bool', 'Incoming texts', []],
             'automation.sms_intake.public_url' => ['automation', 'url', 'Public address given to Twilio', []],
+            'automation.ai.enabled' => ['automation', 'bool', 'AI reply booking', []],
+            'automation.ai.provider' => ['automation', 'choice', 'AI provider', ['choices' => \Webkul\Admin\Support\Ai\AiClient::PROVIDERS]],
+            'automation.ai.model' => ['automation', 'text', 'Model (empty = the default for the provider)', ['max' => 80, 'pattern' => '/^[A-Za-z0-9._:\/-]+$/', 'hint' => 'a model name like gpt-4o-mini or claude-haiku-5-5']],
+            'automation.ai.openai_key' => ['automation', 'secret', 'OpenAI API key', ['min' => 20]],
+            'automation.ai.anthropic_key' => ['automation', 'secret', 'Anthropic API key', ['min' => 20]],
+            'automation.ai.min_confidence' => ['automation', 'decimal', 'Lowest confidence to act without an admin (0-1)', ['min' => 0, 'max' => 1]],
+            'automation.ai.daily_limit_per_lead' => ['automation', 'int', 'AI reads per customer per day', ['min' => 1, 'max' => 50]],
+            'automation.ai.max_chars' => ['automation', 'int', 'Characters of a message the AI reads', ['min' => 50, 'max' => 2000]],
+            'automation.ai.max_rounds' => ['automation', 'int', 'Sets of times offered in all (first link included)', ['min' => 1, 'max' => 10]],
+            'automation.ai.max_detail_asks' => ['automation', 'int', 'Times Krayin asks for missing details', ['min' => 0, 'max' => 5]],
+            'automation.ai.templates.confirmed' => ['automation', 'template', 'Message: booked', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['time']]],
+            'automation.ai.templates.new_times' => ['automation', 'template', 'Message: new times', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['times']]],
+            'automation.ai.templates.ask_details' => ['automation', 'template', 'Message: details needed', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['fields']]],
         ];
 
         foreach (self::EMAIL_PARTS as $group => [$title, $parts]) {

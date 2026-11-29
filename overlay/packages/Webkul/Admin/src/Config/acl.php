@@ -74,6 +74,19 @@ return [
         'route' => ['admin.leads.sms_messages'],
         'sort' => 2.4,
     ], [
+        // TXN: Leads > AI reviews (customer replies the AI could not act on, or
+        // bookings waiting while the AI booking guard is on).
+        'key' => 'ai_reviews',
+        'name' => 'AI reviews',
+        'route' => ['admin.leads.ai_reviews'],
+        'sort' => 2.5,
+    ], [
+        // TXN: Approve (books in Cal.com) / Mark handled on an AI review.
+        'key' => 'ai_reviews.decide',
+        'name' => 'Approve or reject',
+        'route' => ['admin.leads.ai_reviews.decide'],
+        'sort' => 1,
+    ], [
         // TXN: replying to a text conversation (SmsSender, SMS guard).
         'key' => 'sms_messages.reply',
         'name' => 'Reply',

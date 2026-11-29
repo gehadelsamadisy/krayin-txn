@@ -10,6 +10,7 @@ namespace Webkul\Admin\Support\Automation;
  *   SMS engine       texts next to those emails (used by EmailEngine and the follow-ups)
  *   Staff notifier   an email to staff when something needs a person (StaffNotifier)
  *   Cal.com webhook  bookings arrive at once (CalcomWebhookController); own switch
+ *   AI reply booking customer replies to the offered times (Support\Ai\ReplyBookingEngine)
  *
  * An engine runs only when the master switch AND its own switch are on.
  * The Safety guards still decide who may receive anything.
@@ -20,6 +21,7 @@ final class Automation
         'email' => ['Email engine', 'Sends the booking link when a new lead passes the check, then the reminder and final emails, and marks unanswered leads Lost.'],
         'sms' => ['SMS engine', 'Texts the customer next to those emails (Twilio). Wording on Settings > TXN Settings > Emails.'],
         'staff' => ['Staff notifications', 'Emails staff when something needs a person.'],
+        'ai' => ['AI reply booking', 'Reads customer replies to the offered times (Yelp, email, text) and books the chosen time, offers new times or asks for missing details. The AI only reads: every message to the customer is one of the templates below.'],
     ];
 
     public const STAFF_EVENTS = [
@@ -29,6 +31,7 @@ final class Automation
         'send_failed' => 'An automatic send failed or was blocked',
         'booking_cancelled' => 'A customer cancelled a booking',
         'marked_lost' => 'A lead was marked Lost',
+        'ai_review_needed' => 'A customer reply needs an admin (AI reviews)',
     ];
 
     public static function masterOn(): bool

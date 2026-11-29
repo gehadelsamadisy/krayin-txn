@@ -753,3 +753,43 @@ The server checks all three and uses a cache-backed single-attempt guard.
 Krayin's SMTP settings must also be capable of sending mail. If sending fails
 after Cal.com creates the event, the link is shown on the Person page for
 manual copying.
+
+### AI reply booking (customer answers the offered times by Yelp, email or text)
+
+Instead of clicking the booking link, a customer can answer "the second one",
+"Tuesday at 11 works" or "none of these work" on Yelp, by email or by text.
+`Support\Ai\ReplyBookingEngine` (queue job `HandleCustomerReply`) handles each
+customer message that the Yelp, Email replies and Incoming texts intakes save,
+**only** when the customer has an open (not yet booked) booking link:
+
+- **The AI only classifies** (`ReplyClassifier`): one call per message with the
+  numbered offered times, the details still needed and the first
+  `max_chars` characters of the message; it returns intent / choice /
+  confidence / details as strict JSON. A choice outside the offered times or an
+  unknown detail is thrown away. Nothing the AI writes is ever sent: every
+  message to the customer is a template (Automation > AI reply booking).
+- **Picks an offered time** → details the booking page asks for (phone,
+  address fields; from Cal.com's event type) and not stored on the contact are
+  asked for (template "details needed", at most `max_detail_asks` times), then
+  the time is booked through the Cal.com API (`CalcomBookingLinkService::createBooking`),
+  synced into Krayin at once (`CalcomBookingSyncService::upsert`: activity,
+  worker, stage, answers saved on the contact), the other times are removed
+  from the link, and the confirmation goes out on the same channel.
+- **None of the times work** → a new set from `SlotSuggestionService` (earlier
+  times left out) replaces the times on the same link; `max_rounds` sets in
+  all (3 × 3 = 9 times by default). A chosen time taken in the meantime gives
+  new times without counting a round.
+- **AI booking guard** (Safety, `txn.guard_ai_booking`, on by default): on =
+  every booking waits on **Leads > AI reviews** for an admin (**Book this time**
+  / **Mark handled**; the admin can change the time and the details); off =
+  booked at once. Whatever the guard: low confidence, AI or Cal.com failure,
+  questions, reschedule/cancel, out of rounds, details still missing, no free
+  times, the daily AI limit (`daily_limit_per_lead`) → AI reviews, with the
+  reason; staff are notified (staff event "A customer reply needs an admin").
+- Provider: OpenAI (default `gpt-4o-mini`) or Anthropic (default
+  `claude-haiku-5-5`), switchable with the model on the Automation screen. A
+  ChatGPT subscription does not include API access: the key is from
+  platform.openai.com. Every channel's guard still applies to the answers.
+- Events (Event log, group "AI replies"): `ai_reply_read`, `ai_booked`,
+  `ai_new_times`, `ai_details_asked`, `ai_review_created`, `ai_review_decided`.
+- Check: `tests/ai-reply-check.php` (AI, Cal.com and Geocodio faked, rolled back).

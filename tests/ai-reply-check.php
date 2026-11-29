@@ -1,0 +1,260 @@
+<?php
+
+/*
+ * AI reply booking check (Support\Ai: ReplyClassifier, ReplyBookingEngine,
+ * ReplyResponder; Leads > AI reviews; the AI booking guard).
+ *
+ * Run inside the Krayin container, after the migrations:
+ *   docker cp tests/ai-reply-check.php krayin:/var/www/laravel-crm/tests/
+ *   docker exec -u www-data -e HOME=/tmp krayin php tests/ai-reply-check.php
+ *
+ * One database transaction, rolled back at the end. The AI provider, Cal.com
+ * and Geocodio are faked (nothing leaves this machine, no AI is billed);
+ * mail goes to the array mailer; only test addresses. Exit code = failed checks.
+ */
+
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Webkul\Admin\Models\Worker;
+use Webkul\Admin\Support\Ai\ReplyBookingEngine;
+use Webkul\Admin\Support\Ai\ReplyClassifier;
+use Webkul\Admin\Support\Contact\TxnSettings;
+use Webkul\Contact\Repositories\PersonRepository;
+use Webkul\Lead\Repositories\LeadRepository;
+
+require __DIR__.'/../vendor/autoload.php';
+
+$app = require __DIR__.'/../bootstrap/app.php';
+$app->make(Illuminate\Contracts\Http\Kernel::class)->bootstrap();
+$app->instance('request', Request::create('/admin'));
+
+$results = [];
+$section = '';
+$check = function (string $name, bool $ok, string $detail = '') use (&$results, &$section) {
+    $results[] = compact('section', 'name', 'ok', 'detail');
+};
+
+// ---------------------------------------------------------------------------
+// Fakes. $ai: the next answers of the AI (one per call). $questions: the
+// booking page questions per event type id. Bookings made are kept in $made.
+// ---------------------------------------------------------------------------
+$ai = [];
+$questions = [];
+$slugs = [];
+$made = [];
+Http::fake(function ($request) use (&$ai, &$questions, &$slugs, &$made) {
+    $url = $request->url();
+
+    if (str_contains($url, 'api.openai.com')) {
+        $next = array_shift($ai);
+
+        return $next === 'error'
+            ? Http::response(['error' => ['message' => 'check failure']], 500)
+            : Http::response(['model' => 'gpt-check', 'choices' => [['message' => ['content' => json_encode($next)]]], 'usage' => ['total_tokens' => 42]]);
+    }
+
+    if (preg_match('#/v2/event-types/(\d+)$#', $url, $m)) {
+        return Http::response(['data' => ['id' => (int) $m[1], 'bookingFields' => $questions[(int) $m[1]] ?? []]]);
+    }
+
+    if (preg_match('#/v2/bookings$#', $url) && $request->method() === 'POST') {
+        $uid = 'check-uid-'.(count($made) + 1);
+        $start = CarbonImmutable::parse($request['start']);
+        $made[$uid] = [
+            'uid' => $uid, 'id' => count($made) + 1, 'status' => 'accepted', 'eventTypeId' => $request['eventTypeId'],
+            'eventType' => ['slug' => $slugs[(int) $request['eventTypeId']] ?? ''], 'start' => $start->toIso8601ZuluString(), 'end' => $start->addHour()->toIso8601ZuluString(),
+            'attendees' => [['name' => $request['attendee']['name']]], 'bookingFieldsResponses' => $request['bookingFieldsResponses'] ?? [],
+            'createdAt' => now()->toIso8601ZuluString(), 'updatedAt' => now()->toIso8601ZuluString(), 'request' => $request->data(),
+        ];
+
+        return Http::response(['data' => ['uid' => $uid]], 201);
+    }
+
+    if (preg_match('#/v2/bookings/([^/?]+)#', $url, $m)) {
+        return Http::response(['data' => $made[$m[1]] ?? null]);
+    }
+
+    return match (true) {
+        str_contains($url, '/v2/schedules/') => Http::response(['data' => ['id' => 1]]),
+        str_contains($url, 'api.geocod.io') => Http::response(['results' => [['location' => ['lat' => 29.7604, 'lng' => -95.3698], 'accuracy_type' => 'rooftop']]]),
+        default => Http::response([], 500),
+    };
+});
+
+$test = 'ai.check@txn-check.example';
+$mails = fn () => collect(app('mail.manager')->mailer('array')->getSymfonyTransport()->messages())->map(fn ($sent) => $sent->getOriginalMessage());
+
+DB::beginTransaction();
+
+try {
+    DB::table('txn_settings')->delete();
+    TxnSettings::apply();
+
+    config([
+        'mail.default' => 'array', 'queue.default' => 'sync', 'cache.default' => 'array',
+        'calcom.api_key' => 'check-key', 'slot_finder.geocodio_api_key' => 'check-key',
+        'txn.guard_email' => true, 'mail_guard.allowed_recipients' => [$test],
+        'txn.guard_calcom' => true, 'calcom.allow_customer_email' => true, 'calcom.test_recipient_emails' => [$test],
+        'txn.guard_ai_booking' => true,
+        'automation.enabled' => true, 'automation.ai.enabled' => true, 'automation.staff.enabled' => false,
+        'automation.ai.provider' => 'openai', 'automation.ai.openai_key' => 'sk-check-0123456789abcdefghij',
+        'automation.ai.min_confidence' => 0.8, 'automation.ai.daily_limit_per_lead' => 5, 'automation.ai.max_rounds' => 3, 'automation.ai.max_detail_asks' => 2,
+        'slot_finder.min_notice_minutes' => 0,
+    ]);
+
+    $adminId = DB::table('users')->join('roles', 'roles.id', '=', 'users.role_id')->where('roles.permission_type', 'all')->where('users.status', 1)->value('users.id');
+    $worker = Worker::query()->create([
+        'name' => 'AI Check Worker', 'is_active' => true, 'start_address' => '1 Check St, Houston, TX',
+        'home_latitude' => 29.76, 'home_longitude' => -95.37, 'work_hours' => [], 'priority' => 1, 'services' => [],
+    ]);
+
+    $tz = config('slot_finder.timezone');
+    $day = CarbonImmutable::now($tz)->addDays(3)->format('Y-m-d');
+    $times = ["{$day}T09:00", "{$day}T11:00", "{$day}T13:00"];
+    $settings = config('lead_triage.import');
+    $pipeline = (int) DB::table('lead_pipelines')->where('is_default', 1)->value('id');
+    $stage = (int) DB::table('lead_pipeline_stages')->where('lead_pipeline_id', $pipeline)->where('code', 'new')->value('id');
+    $n = 0;
+
+    // A customer with a lead and an open booking link offering $times.
+    // $phone null = the booking page asks for the phone.
+    $customer = function (?string $phone) use (&$n, &$questions, &$slugs, $adminId, $settings, $pipeline, $stage, $worker, $times, $tz, $test) {
+        $n++;
+        $person = app(PersonRepository::class)->create([
+            'entity_type' => 'persons', 'name' => "AI Check {$n}", 'emails' => [['label' => 'work', 'value' => $test]],
+            'contact_numbers' => $phone ? [['label' => 'mobile', 'value' => $phone]] : [], 'user_id' => $adminId,
+        ]);
+        $lead = app(LeadRepository::class)->create([
+            'entity_type' => 'leads', 'title' => "Gutter - AI Check {$n}", 'lead_value' => 0, 'status' => 1,
+            'lead_source_id' => $settings['source_id'], 'lead_type_id' => $settings['type_id'], 'user_id' => $settings['owner_id'],
+            'lead_pipeline_id' => $pipeline, 'lead_pipeline_stage_id' => $stage, 'person' => ['id' => $person->id],
+        ]);
+        config(['calcom.test_person_ids' => array_merge((array) config('calcom.test_person_ids'), [$person->id])]);
+        $eventTypeId = 900000 + $n;
+        $slugs[$eventTypeId] = "txn-home-visit-{$person->id}-aicheck{$n}";
+        $questions[$eventTypeId] = $phone ? [] : [['slug' => "txn_person_{$person->id}_phone", 'label' => 'Phone number', 'type' => 'phone', 'required' => true]];
+        $linkId = DB::table('calcom_booking_links')->insertGetId([
+            'person_id' => $person->id, 'lead_id' => $lead->id, 'event_type_slug' => $slugs[$eventTypeId], 'event_type_id' => $eventTypeId,
+            'schedule_id' => 800000 + $n, 'timezone' => $tz, 'slot_workers' => json_encode(array_fill_keys($times, $worker->id)),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return [$person, $lead, $linkId];
+    };
+    $reply = fn ($lead, $person, string $text) => app(ReplyBookingEngine::class)->handle([
+        'channel' => 'email', 'leadId' => $lead->id, 'personId' => $person->id, 'text' => $text,
+        'ref' => ['from' => $test, 'subject' => 'Your times', 'message_id' => 'check-thread@txn-check.example'],
+    ]);
+    $link = fn (int $id) => DB::table('calcom_booking_links')->find($id);
+    $reviews = fn ($lead) => DB::table('txn_ai_reviews')->where('lead_id', $lead->id)->orderBy('id')->get();
+    $pick = fn (int $choice, float $confidence = 0.95, array $fields = []) => ['intent' => 'pick', 'choice' => $choice, 'confidence' => $confidence, 'fields' => $fields];
+
+    // -----------------------------------------------------------------
+    $section = 'Classifier';
+    $clean = ReplyClassifier::clean(['intent' => 'pick', 'choice' => 9, 'confidence' => 0.99, 'fields' => [['key' => 'hack', 'value' => 'x']]], [1 => 'a', 2 => 'b'], ['p' => 'phone']);
+    $check('A time that was not offered is never chosen', $clean['choice'] === 0 && $clean['intent'] === 'other');
+    $check('Only the requested details are kept', $clean['fields'] === []);
+    $check('Quoted history is cut from email replies', ReplyClassifier::emailText('<p>The 11am one</p><p>On Mon, Dec 1 TXN wrote:</p><blockquote>1) 9 AM 2) 11 AM</blockquote>') === 'The 11am one');
+
+    // -----------------------------------------------------------------
+    $section = 'Engine off';
+    [$person, $lead, $linkId] = $customer('+17135550111');
+    config(['automation.ai.enabled' => false]);
+    $reply($lead, $person, '2 please');
+    $check('Nothing happens while AI reply booking is off', ! DB::table('txn_events')->where('event', 'ai_reply_read')->where('lead_id', $lead->id)->exists());
+    config(['automation.ai.enabled' => true]);
+
+    // -----------------------------------------------------------------
+    $section = 'Guard on: admin review, then Approve';
+    $ai = [$pick(2)];
+    $reply($lead, $person, 'The second one works');
+    $rows = $reviews($lead);
+    $check('A clear choice waits for an admin', $rows->count() === 1 && $rows[0]->kind === 'booking' && $rows[0]->proposed_slot === $times[1], json_encode($rows));
+    $check('Nothing booked in Cal.com yet', $made === []);
+
+    $result = app(ReplyBookingEngine::class)->decide((int) $rows[0]->id, 'approve', $adminId);
+    $check('Approve books the time', $result['ok'] && count($made) === 1 && CarbonImmutable::parse(reset($made)['start'])->setTimezone($tz)->format('Y-m-d\TH:i') === $times[1], $result['message']);
+    $check('Booked with the test recipient (Cal.com guard)', (reset($made)['request']['attendee']['email'] ?? null) === $test);
+    $check('Link marked booked, other times closed', $link($linkId)->ai_booked_at !== null && array_keys(json_decode($link($linkId)->slot_workers, true)) === [$times[1]]);
+    $check('Visit synced into Krayin with the worker', DB::table('activities as a')->join('activity_workers as w', 'w.activity_id', '=', 'a.id')->where('a.additional->calcom->uid', array_key_first($made))->where('w.worker_id', $worker->id)->exists());
+    $confirmation = $mails()->last();
+    $check('Confirmation emailed in the same thread', $confirmation && str_contains($confirmation->getTextBody(), 'booked') && str_contains((string) $confirmation->getHeaders()->get('In-Reply-To')?->getBodyAsString(), 'check-thread'));
+    $check('Review closed as approved', DB::table('txn_ai_reviews')->find($rows[0]->id)->status === 'approved');
+    $reply($lead, $person, 'thanks!');
+    $check('A reply after booking is ignored (link booked)', $reviews($lead)->count() === 1);
+
+    // -----------------------------------------------------------------
+    $section = 'Guard off: missing details, then booked on its own';
+    config(['txn.guard_ai_booking' => false]);
+    [$person, $lead, $linkId] = $customer(null);
+    $ai = [$pick(1)];
+    $before = count($made);
+    $reply($lead, $person, '9 am works');
+    $check('Phone missing: asks for it, nothing booked', count($made) === $before && $link($linkId)->ai_pending_slot === $times[0] && (int) $link($linkId)->ai_detail_asks === 1);
+    $check('The question names the phone number', str_contains($mails()->last()->getTextBody(), 'phone number'));
+
+    $ai = [['intent' => 'details', 'choice' => 0, 'confidence' => 0.9, 'fields' => [['key' => "txn_person_{$person->id}_phone", 'value' => '(713) 555-0122']]]];
+    $reply($lead, $person, 'my cell is 713 555 0122');
+    $booked = end($made);
+    $check('Details given: the chosen time is booked', count($made) === $before + 1 && CarbonImmutable::parse($booked['start'])->setTimezone($tz)->format('Y-m-d\TH:i') === $times[0]);
+    $check('Phone sent to Cal.com in +1 form', ($booked['bookingFieldsResponses']["txn_person_{$person->id}_phone"] ?? null) === '+17135550122', json_encode($booked['bookingFieldsResponses']));
+    $check('No admin review needed', $reviews($lead)->isEmpty());
+
+    // -----------------------------------------------------------------
+    $section = 'Problems always go to an admin';
+    [$person, $lead, $linkId] = $customer('+17135550133');
+    $ai = [$pick(3, 0.5)];
+    $reply($lead, $person, 'maybe wednesday?');
+    $check('Low confidence: review, nothing booked', str_contains((string) $reviews($lead)->last()?->reason, 'not sure') && ! $link($linkId)->ai_booked_at);
+
+    $ai = ['error'];
+    $reply($lead, $person, '3');
+    $check('AI provider fails: review', str_contains((string) $reviews($lead)->last()?->reason, 'could not read'));
+
+    $ai = [['intent' => 'question', 'choice' => 0, 'confidence' => 0.95, 'fields' => []]];
+    $reply($lead, $person, 'how much does it cost?');
+    $check('A question: review', str_contains((string) $reviews($lead)->last()?->reason, 'question'));
+
+    DB::table('calcom_booking_links')->where('id', $linkId)->update(['ai_round' => 3]);
+    $ai = [['intent' => 'decline', 'choice' => 0, 'confidence' => 0.95, 'fields' => []]];
+    $reply($lead, $person, 'none of these work');
+    $check('Declined after the last set of times: review', str_contains((string) $reviews($lead)->last()?->reason, 'all 3 sets'));
+
+    config(['automation.ai.daily_limit_per_lead' => 4]);
+    $calls = Http::recorded()->filter(fn ($pair) => str_contains($pair[0]->url(), 'openai'))->count();
+    $reply($lead, $person, 'hello?');
+    $check('Daily limit: review without calling the AI', str_contains((string) $reviews($lead)->last()?->reason, 'Daily AI limit') && Http::recorded()->filter(fn ($pair) => str_contains($pair[0]->url(), 'openai'))->count() === $calls);
+
+    $review = $reviews($lead)->last();
+    app(ReplyBookingEngine::class)->decide((int) $review->id, 'reject', $adminId);
+    $check('Mark handled closes it without booking', DB::table('txn_ai_reviews')->find($review->id)->status === 'rejected' && ! $link($linkId)->ai_booked_at);
+
+    // -----------------------------------------------------------------
+    $section = 'Safety';
+    $unexpected = Http::recorded()->map(fn ($pair) => $pair[0]->url())->reject(fn ($url) => preg_match('/openai\.com|cal\.com|geocod\.io/', $url))->values();
+    $check('No call left this machine (all faked)', $unexpected->isEmpty(), $unexpected->take(3)->implode(' | '));
+    $check('Every email went to the test address', $mails()->every(fn ($m) => collect($m->getTo())->every(fn ($a) => $a->getAddress() === $test)));
+} catch (Throwable $exception) {
+    $check('Check script crashed', false, get_class($exception).': '.$exception->getMessage().' @ '.basename($exception->getFile()).':'.$exception->getLine());
+} finally {
+    DB::rollBack();
+}
+
+$failed = 0;
+$current = null;
+
+foreach ($results as $result) {
+    if ($result['section'] !== $current) {
+        $current = $result['section'];
+        echo "\n== {$current}\n";
+    }
+
+    $failed += $result['ok'] ? 0 : 1;
+    echo ($result['ok'] ? '  PASS  ' : '  FAIL  ').$result['name'].($result['detail'] !== '' && ! $result['ok'] ? "  [{$result['detail']}]" : '')."\n";
+}
+
+echo "\n".count($results).' checks, '.(count($results) - $failed)." passed, {$failed} failed. Database rolled back.\n";
+
+exit(min($failed, 255));

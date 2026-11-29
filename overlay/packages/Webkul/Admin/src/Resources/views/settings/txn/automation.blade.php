@@ -290,6 +290,81 @@
                 </div>
             </section>
 
+            {{-- AI reply booking (Support\Ai\ReplyBookingEngine) --}}
+            @php
+                $aiOn = $engineOn('ai');
+                $aiGuardOn = (bool) config('txn.guard_ai_booking', true);
+                $aiInput = fn (string $key) => $inputNames[$key];
+            @endphp
+            <section class="tc-card {{ $aiOn ? 'tc-state-ready' : 'is-plain' }}">
+                @include('admin::settings.txn.partials.card-head', [
+                    'icon' => 'sparkle',
+                    'title' => $engines['ai'][0],
+                    'text' => $engines['ai'][1],
+                    'aside' => (bouncer()->hasPermission('ai_reviews') ? '<a href="'.e(route('admin.leads.ai_reviews')).'" class="tc-btn">AI reviews'.($aiPending ? ' ('.$aiPending.')' : '').'</a> ' : '').'<span class="tc-status '.($aiOn ? 'is-on">Working' : 'is-off">Off').'</span>',
+                ])
+                <div class="tc-body">
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.ai.enabled', 'switchLabel' => 'Read customer replies with AI'])
+
+                    <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])
+                        <span>
+                            The <strong>AI booking guard</strong> (Safety) is <strong>{{ $aiGuardOn ? 'on' : 'off' }}</strong>:
+                            {{ $aiGuardOn ? 'every booking the AI understood waits on Leads > AI reviews for an admin.' : 'a clear choice is booked at once; anything unclear waits on Leads > AI reviews.' }}
+                            Replies are read only for customers with an open booking link, and only while the Yelp, Email replies or Incoming texts intake above is on. The answers go out through the same channel and its guard.
+                        </span>
+                    </p>
+
+                    <div class="tc-grid">
+                        <div class="tc-field">
+                            <label for="f-ai-provider" class="tc-label">{{ $fields['automation.ai.provider'][2] }}</label>
+                            <select id="f-ai-provider" name="{{ $aiInput('automation.ai.provider') }}" class="tc-input" @disabled(! $canEdit)>
+                                @foreach (\Webkul\Admin\Support\Ai\AiClient::PROVIDERS as $value => $label)
+                                    <option value="{{ $value }}" @selected(old($aiInput('automation.ai.provider'), $values['automation.ai.provider']) === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            @include('admin::settings.txn.partials.field-meta', ['key' => 'automation.ai.provider'])
+                        </div>
+                        <div class="tc-field">
+                            <label for="f-ai-model" class="tc-label">{{ $fields['automation.ai.model'][2] }}</label>
+                            <input id="f-ai-model" type="text" name="{{ $aiInput('automation.ai.model') }}" class="tc-input" value="{{ old($aiInput('automation.ai.model'), $values['automation.ai.model']) }}"
+                                placeholder="OpenAI: {{ config('automation.ai.openai_model') }} · Anthropic: {{ config('automation.ai.anthropic_model') }}" @disabled(! $canEdit)>
+                            @include('admin::settings.txn.partials.field-meta', ['key' => 'automation.ai.model'])
+                        </div>
+                        @foreach (['openai' => 'automation.ai.openai_key', 'anthropic' => 'automation.ai.anthropic_key'] as $provider => $key)
+                            <div class="tc-field">
+                                <label for="f-{{ $aiInput($key) }}" class="tc-label">{{ $fields[$key][2] }}</label>
+                                <input id="f-{{ $aiInput($key) }}" type="password" name="{{ $aiInput($key) }}" class="tc-input" autocomplete="new-password"
+                                    placeholder="{{ $aiKeyStatus[$provider]['source'] === 'none' ? 'Not set' : 'Set ('.$aiKeyStatus[$provider]['ends'].'): leave empty to keep it' }}" @disabled(! $canEdit)>
+                                <p class="tc-help">{{ $provider === 'openai' ? 'From platform.openai.com > API keys (billed per use; a ChatGPT subscription does not include it).' : 'From console.anthropic.com > API keys.' }}</p>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <div class="tc-grid">
+                        @foreach (['automation.ai.min_confidence', 'automation.ai.daily_limit_per_lead', 'automation.ai.max_chars', 'automation.ai.max_rounds', 'automation.ai.max_detail_asks'] as $key)
+                            <div class="tc-field">
+                                <label for="f-{{ $aiInput($key) }}" class="tc-label">{{ $fields[$key][2] }}</label>
+                                <input id="f-{{ $aiInput($key) }}" type="number" step="{{ $fields[$key][1] === 'decimal' ? '0.05' : '1' }}" min="{{ $fields[$key][3]['min'] }}" max="{{ $fields[$key][3]['max'] }}"
+                                    name="{{ $aiInput($key) }}" value="{{ old($aiInput($key), $values[$key]) }}" class="tc-input" @disabled(! $canEdit)>
+                                @include('admin::settings.txn.partials.field-meta', ['key' => $key])
+                            </div>
+                        @endforeach
+                    </div>
+                    <p class="tc-help">With {{ (int) $values['automation.ai.max_rounds'] }} sets of {{ (int) config('slot_finder.slots_to_offer') }} times (Times to offer, Service area &amp; scheduling) a customer can be offered up to {{ (int) $values['automation.ai.max_rounds'] * (int) config('slot_finder.slots_to_offer') }} times; after that their reply goes to an admin.</p>
+
+                    <div class="tc-options">
+                        <span class="tc-label">Messages to the customer <span class="tc-sublabel">(placeholders: {{ '{'.implode('} {', array_keys(\Webkul\Admin\Support\Contact\TxnSettings::AI_PLACEHOLDERS)).'}' }})</span></span>
+                        @foreach (['automation.ai.templates.confirmed', 'automation.ai.templates.new_times', 'automation.ai.templates.ask_details'] as $key)
+                            <div class="tc-field">
+                                <label for="f-{{ $aiInput($key) }}" class="tc-label">{{ $fields[$key][2] }}</label>
+                                <input id="f-{{ $aiInput($key) }}" type="text" name="{{ $aiInput($key) }}" maxlength="640" value="{{ old($aiInput($key), $values[$key]) }}" class="tc-input" @disabled(! $canEdit)>
+                                @include('admin::settings.txn.partials.field-meta', ['key' => $key])
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+
             {{-- Schedule --}}
             <section class="tc-card is-plain">
                 @include('admin::settings.txn.partials.card-head', [

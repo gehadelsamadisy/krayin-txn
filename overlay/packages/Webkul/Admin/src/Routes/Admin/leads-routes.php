@@ -57,6 +57,11 @@ Route::get('leads/sms-messages', [\Webkul\Admin\Http\Controllers\Lead\SmsMessage
 // A reply typed under a conversation (SmsSender; the SMS guard applies).
 Route::post('leads/sms-messages/reply', [\Webkul\Admin\Http\Controllers\Lead\SmsMessagesController::class, 'reply'])->name('admin.leads.sms_messages.reply');
 
+// Leads > AI reviews: customer replies the AI booking engine handed to an admin (txn_ai_reviews).
+Route::get('leads/ai-reviews', [\Webkul\Admin\Http\Controllers\Lead\AiReviewsController::class, 'index'])->name('admin.leads.ai_reviews');
+// Approve (book) or mark handled (permission ai_reviews.decide).
+Route::post('leads/ai-reviews/{id}/decide', [\Webkul\Admin\Http\Controllers\Lead\AiReviewsController::class, 'decide'])->name('admin.leads.ai_reviews.decide');
+
 // Settings > TXN Settings > Stage rules: which stage each automatic move uses.
 Route::controller(TxnStageRulesController::class)->prefix('settings/txn/stage-rules')->group(function () {
     Route::get('', 'index')->name('admin.settings.txn.stage_rules');

@@ -55,6 +55,12 @@ final class PipelineEvents
         'yelp_reply_blocked' => ['Yelp reply blocked by the guard', 'messages'],
         'email_reply_received' => ['Email reply received', 'messages'],
         'sms_received' => ['Text received', 'messages'],
+        'ai_reply_read' => ['AI read a reply', 'ai'],
+        'ai_booked' => ['Booked from a reply', 'ai'],
+        'ai_new_times' => ['New times offered', 'ai'],
+        'ai_details_asked' => ['Details asked', 'ai'],
+        'ai_review_created' => ['Sent to AI reviews', 'ai'],
+        'ai_review_decided' => ['AI review handled', 'ai'],
     ];
 
     public const GROUPS = [
@@ -64,6 +70,7 @@ final class PipelineEvents
         'bookings' => 'Bookings',
         'automation' => 'Automation',
         'messages' => 'Customer messages',
+        'ai' => 'AI replies',
     ];
 
     /** Stack of [actor, source] set by as(). */

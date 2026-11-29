@@ -88,4 +88,34 @@ return [
         // Empty = the address Krayin sees, which differs behind a proxy.
         'public_url' => env('SMS_INBOUND_PUBLIC_URL'),
     ],
+
+    // AI reply booking (Support\Ai\ReplyBookingEngine): a customer's reply
+    // (Yelp, email, text) to the offered times is read by an AI that only
+    // classifies it (which offered time, "none work", details given). It never
+    // writes to the customer: every answer is a template below. Runs while
+    // the master switch and this switch are on. The AI booking guard (Safety,
+    // txn.guard_ai_booking) decides whether a booking is made at once or
+    // waits for an admin on Leads > AI reviews.
+    'ai' => [
+        'enabled' => false,
+        'provider' => env('AI_PROVIDER', 'openai'),      // openai | anthropic
+        'model' => env('AI_MODEL', ''),                  // empty = the provider's default below
+        'openai_model' => 'gpt-4o-mini',
+        'anthropic_model' => 'claude-haiku-5-5',
+        'openai_key' => env('OPENAI_API_KEY'),
+        'anthropic_key' => env('ANTHROPIC_API_KEY'),
+        'min_confidence' => 0.8,     // below this: admin review
+        'daily_limit_per_lead' => 5, // AI calls per lead per day; more: admin review
+        'max_chars' => 500,          // only the start of a message is read
+        'max_rounds' => 3,           // sets of times offered in all (3 x 3 = 9 times)
+        'max_detail_asks' => 2,      // times Krayin asks for missing details
+
+        // Customer messages. Placeholders: {first_name} {time} {times}
+        // {fields} {link} {company} {rep_name} {rep_cell}.
+        'templates' => [
+            'confirmed' => 'Thanks {first_name}! You are booked for {time}. You will get a confirmation email from us shortly. - {company}',
+            'new_times' => 'No problem, {first_name}. Here are other times we can come: {times}. Just reply with the one that works for you. - {company}',
+            'ask_details' => 'Great, {time} works! To confirm the visit, please reply with your {fields}. - {company}',
+        ],
+    ],
 ];

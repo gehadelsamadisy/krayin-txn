@@ -466,6 +466,11 @@ class TxnSettingsController extends Controller
             'yelpTokenStatus' => TxnSettings::secretStatus('automation.yelp.token'),
             'yelpUrl' => route('txn.yelp_message'),
             'yelpHookStatus' => TxnSettings::secretStatus('automation.yelp.reply_hook'),
+            'aiKeyStatus' => [
+                'openai' => TxnSettings::secretStatus('automation.ai.openai_key'),
+                'anthropic' => TxnSettings::secretStatus('automation.ai.anthropic_key'),
+            ],
+            'aiPending' => \Webkul\Admin\Support\Ai\ReplyBookingEngine::ready() ? DB::table('txn_ai_reviews')->where('status', 'pending')->count() : 0,
             'smsUrl' => \Webkul\Admin\Http\Controllers\Contact\SmsInboundController::publicUrl(),
             'smsTokenSet' => trim((string) config('sms.auth_token')) !== '' && config('sms.auth_token') !== 'CHANGE_ME',
             'engines' => \Webkul\Admin\Support\Automation\Automation::ENGINES,

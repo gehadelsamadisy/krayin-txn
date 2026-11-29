@@ -25,4 +25,8 @@ return [
     'guard_sms' => (bool) env('TXN_GUARD_SMS', $testMode),
     'guard_calcom' => (bool) env('TXN_GUARD_CALCOM', $testMode),
     'guard_yelp' => (bool) env('TXN_GUARD_YELP', true), // on unless set: new, staff-typed replies to real customers
+    // guard_ai_booking: on = a booking the AI understood from a customer reply waits for
+    // an admin (Leads > AI reviews); off = it is booked at once. Problem cases always
+    // wait for an admin. On unless set.
+    'guard_ai_booking' => (bool) env('TXN_GUARD_AI_BOOKING', true),
 ];

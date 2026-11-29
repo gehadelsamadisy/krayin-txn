@@ -53,6 +53,13 @@ return [
         'route' => 'admin.leads.sms_messages',
         'sort' => 2.4,
         'icon-class' => 'icon-note',
+    ], [
+        // TXN: replies waiting for an admin (AiReviewsController; permission ai_reviews).
+        'key' => 'ai_reviews',
+        'name' => 'AI reviews',
+        'route' => 'admin.leads.ai_reviews',
+        'sort' => 2.5,
+        'icon-class' => 'icon-note',
     ],
 
     /**

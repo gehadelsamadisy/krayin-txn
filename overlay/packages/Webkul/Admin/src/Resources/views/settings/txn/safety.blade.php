@@ -60,6 +60,15 @@
                     'lists' => ['automation.yelp.test_lead_ids' => 'Yelp lead IDs, one per line. Each chat shows its ID under the reply box (the demo chats are DEMO-1, DEMO-2 and DEMO-3).'],
                     'options' => [],
                 ],
+                'ai' => [
+                    'guard' => 'txn.guard_ai_booking',
+                    'title' => 'AI booking from replies',
+                    'mark' => 'AI',
+                    'on' => 'When the AI understands which time a customer chose in a reply, nothing is booked: it waits on Leads > AI reviews until an admin approves it.',
+                    'off' => 'When the AI is sure which time a customer chose, it is booked in Cal.com at once and the customer gets the confirmation. Anything unclear still waits for an admin.',
+                    'lists' => [],
+                    'options' => [],
+                ],
             ];
             $listText = fn ($key) => implode("\n", array_map('strval', (array) old($inputNames[$key], $values[$key] ?? [])));
             $initialGuards = collect($cards)->mapWithKeys(fn ($card, $id) => [$id => (bool) $values[$card['guard']]])->all();
@@ -208,7 +217,7 @@
                         confirm: '',
                         initial: @json($initialGuards),
                         guards: @json($initialGuards),
-                        names: { email: 'email guard', sms: 'SMS guard', calcom: 'booking-link guard', yelp: 'Yelp reply guard' },
+                        names: { email: 'email guard', sms: 'SMS guard', calcom: 'booking-link guard', yelp: 'Yelp reply guard', ai: 'AI booking guard' },
                     };
                 },
 

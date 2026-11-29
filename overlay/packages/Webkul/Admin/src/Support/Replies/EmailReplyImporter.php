@@ -202,8 +202,8 @@ final class EmailReplyImporter
             $body .= '<p style="color:#6b7280;font-size:12px;">(This email has attachments. Open it in the '.e($mailboxAddress).' mailbox to see them.)</p>';
         }
 
-        DB::transaction(function () use ($message, $messageId, $fromAddress, $fromName, $references, $root, $personId, $leadId, $received, $body) {
-            Email::query()->create([
+        $emailId = DB::transaction(function () use ($message, $messageId, $fromAddress, $fromName, $references, $root, $personId, $leadId, $received, $body) {
+            $email = Email::query()->create([
                 'subject' => mb_substr((string) ($message['subject'] ?? ''), 0, 250),
                 'source' => 'email',
                 'user_type' => 'person',
@@ -233,6 +233,8 @@ final class EmailReplyImporter
                     'updated_at' => now(),
                 ])->save();
             }
+
+            return (int) $email->id;
         });
 
         $who = $fromName ? "{$fromName} <{$fromAddress}>" : $fromAddress;
@@ -243,6 +245,16 @@ final class EmailReplyImporter
             $leadId,
             $personId
         );
+
+        // AI reply booking: only the new text, without the quoted emails.
+        if ($personId) {
+            \Webkul\Admin\Support\Ai\ReplyBookingEngine::queue('email', $leadId, (int) $personId, \Webkul\Admin\Support\Ai\ReplyClassifier::emailText((string) data_get($message, 'body.content', '')), [
+                'email_id' => $emailId,
+                'from' => $fromAddress,
+                'subject' => (string) ($message['subject'] ?? ''),
+                'message_id' => $messageId,
+            ]);
+        }
 
         return $leadId ? 'imported' : 'no_lead';
     }

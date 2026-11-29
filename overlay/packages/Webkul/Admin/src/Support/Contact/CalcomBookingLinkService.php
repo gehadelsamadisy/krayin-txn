@@ -353,6 +353,60 @@ final class CalcomBookingLinkService
         ]);
     }
 
+    private const BOOKINGS_API_VERSION = '2024-08-13';
+
+    /**
+     * The questions the link's booking page asks that Krayin made (address
+     * fields, phone): slug => label. A booking made for the customer
+     * (createBooking) must answer each of them, so these are the details
+     * asked for in a reply (Support\Ai\ReplyBookingEngine). Throws CalcomApiException.
+     *
+     * @return array<string, string>
+     */
+    public function bookingQuestions(object $link): array
+    {
+        $response = $this->send('get', "/event-types/{$link->event_type_id}", self::EVENT_TYPE_API_VERSION, [], 'event type');
+
+        return collect((array) data_get($response->json(), 'data.bookingFields', []))
+            ->filter(fn ($field) => is_array($field) && preg_match('/^txn_person_'.(int) $link->person_id.'_(field_\d+|phone)$/', (string) ($field['slug'] ?? '')))
+            ->mapWithKeys(fn ($field) => [(string) $field['slug'] => trim((string) ($field['label'] ?? $field['slug']))])
+            ->all();
+    }
+
+    /**
+     * Books $slot ("Y-m-d\TH:i" in the link's time zone) on the link's event
+     * type for the customer, as if they had picked it on the booking page.
+     * $answers: booking question slug => answer. Returns Cal.com's booking
+     * uid. Throws CalcomApiException (e.g. the time is no longer free).
+     */
+    public function createBooking(object $link, string $slot, string $name, string $email, array $answers): string
+    {
+        $start = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $link->timezone)->utc();
+
+        $response = $this->send('post', '/bookings', self::BOOKINGS_API_VERSION, array_filter([
+            'start' => $start->format('Y-m-d\TH:i:s\Z'),
+            'eventTypeId' => (int) $link->event_type_id,
+            'attendee' => [
+                'name' => $name,
+                'email' => $email,
+                'timeZone' => $link->timezone,
+                'language' => 'en',
+            ],
+            'bookingFieldsResponses' => $answers ?: null,
+            'metadata' => ['booked_by' => 'krayin-ai-reply'],
+        ], fn ($value) => $value !== null), 'booking');
+
+        $booking = $response->json('data');
+        $booking = is_array($booking) && array_is_list($booking) ? ($booking[0] ?? null) : $booking;
+        $uid = is_array($booking) ? (string) ($booking['uid'] ?? '') : '';
+
+        if ($uid === '') {
+            throw new CalcomApiException('Cal.com made the booking but did not return its uid.');
+        }
+
+        return $uid;
+    }
+
     /** One-hour Cal.com date overrides for the slot start times ("Y-m-d\TH:i" => worker). */
     private function overrides(array $slotWorkers, string $timezone): array
     {

@@ -108,6 +108,11 @@ class YelpMessageController extends Controller
                 ['source_lead_id' => $message['source_lead_id'], 'event_id' => $message['event_id'], 'matched' => (bool) $lead],
                 $lead,
             ));
+
+            // AI reply booking: the customer's answer to the offered times.
+            if (! $business && $lead && filled($message['text'] ?? null)) {
+                \Webkul\Admin\Support\Ai\ReplyBookingEngine::queue('yelp', (int) $lead->id, $lead->person_id ? (int) $lead->person_id : null, (string) $message['text'], ['source_lead_id' => $message['source_lead_id']]);
+            }
         }
 
         return response()->json(['message' => $result], 200);
