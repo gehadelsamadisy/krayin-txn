@@ -118,6 +118,8 @@ try {
         'automation.ai.provider' => 'openai', 'automation.ai.openai_key' => 'sk-check-0123456789abcdefghij',
         'automation.ai.min_confidence' => 0.8, 'automation.ai.daily_limit_per_lead' => 5, 'automation.ai.max_rounds' => 3, 'automation.ai.max_detail_asks' => 2,
         'slot_finder.min_notice_minutes' => 0,
+        // Straight-line drive estimates: no routing server is called when times are suggested.
+        'slot_finder.ranking.road_times' => false,
     ]);
 
     $adminId = DB::table('users')->join('roles', 'roles.id', '=', 'users.role_id')->where('roles.permission_type', 'all')->where('users.status', 1)->value('users.id');
