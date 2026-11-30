@@ -120,12 +120,14 @@ return [
     ], [
         'key' => 'appointments.reschedule',
         'name' => 'Reschedule (admins only)',
-        'route' => ['admin.appointments.reschedule'],
+        // Checked in AppointmentController (a real 403), not by route: Krayin's
+        // route check would show its error page with status 200.
+        'route' => [],
         'sort' => 2,
     ], [
         'key' => 'appointments.cancel',
         'name' => 'Cancel (admins only)',
-        'route' => ['admin.appointments.cancel'],
+        'route' => [],
         'sort' => 3,
     ], [
         // TXN: My work, the worker portal (Portal\MyWorkController): the

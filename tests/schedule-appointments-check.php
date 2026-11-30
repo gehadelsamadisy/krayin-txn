@@ -54,6 +54,19 @@ $call = function (string $method, string $uri, array $params = []) use ($kernel)
     return $kernel->handle($request);
 };
 
+// What a response was, for failure details: status, redirect, validation error, error page text.
+$why = function ($response): string {
+    $parts = ['HTTP '.$response->getStatusCode()];
+    if ($response->isRedirect()) { $parts[] = '-> '.$response->headers->get('Location'); }
+    $errors = session('errors');
+    if ($errors && method_exists($errors, 'all') && $errors->all()) { $parts[] = 'errors: '.implode(' | ', $errors->all()); }
+    $exception = $response->exception ?? null;
+    if ($exception) { $parts[] = get_class($exception).': '.$exception->getMessage().' @ '.basename($exception->getFile()).':'.$exception->getLine(); }
+    if (! $response->isRedirect() && ! $exception) { $parts[] = mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string) $response->getContent()))), 0, 200); }
+
+    return implode('; ', $parts);
+};
+
 $results = [];
 $check = function (string $name, bool $ok, string $detail = '') use (&$results) {
     $results[] = compact('name', 'ok', 'detail');
@@ -170,13 +183,13 @@ try {
     if ($visit) {
         $r = $call('POST', route('admin.appointments.reschedule', $visit->id, false), ['worker_id' => $other->id, 'date' => $wed->toDateString(), 'time' => '15:00', 'reason' => 'Check move']);
         $visit->refresh();
-        $check('Admin moves it to 3 PM with the other worker', $visit->schedule_from->format('H:i') === '15:00' && $visit->workers()->pluck('workers.id')->all() === [$other->id], $visit->schedule_from->format('H:i'));
+        $check('Admin moves it to 3 PM with the other worker', $visit->schedule_from->format('H:i') === '15:00' && $visit->workers()->pluck('workers.id')->all() === [$other->id], $visit->schedule_from->format('H:i').' — '.$why($r));
         $check('... customer notice recorded (nothing really sent: no contact details)', ! \Illuminate\Support\Facades\Schema::hasTable('txn_events') || DB::table('txn_events')->where('event', 'customer_notified')->where('person_id', $personId)->exists());
         $check('... history kept on the visit', str_contains((string) json_encode($visit->additional), 'Check move'));
 
         $r = $call('POST', route('admin.appointments.cancel', $visit->id, false), ['reason' => 'Check cancel']);
         $visit->refresh();
-        $check('Admin cancels it -> done, "Cancelled:" title', $visit->is_done && str_starts_with($visit->title, 'Cancelled: '));
+        $check('Admin cancels it -> done, "Cancelled:" title', $visit->is_done && str_starts_with($visit->title, 'Cancelled: '), $why($r));
 
         // An office role without the admin permissions.
         $roleId = DB::table('roles')->insertGetId(['name' => 'Flex check office', 'description' => 'test', 'permission_type' => 'custom', 'permissions' => json_encode(['appointments', 'appointments.create', 'contacts', 'contacts.workers']), 'created_at' => now(), 'updated_at' => now()]);
@@ -187,9 +200,9 @@ try {
         auth()->guard('user')->setUser($office->fresh());
         $openVisit = $worker->activitiesBetween($at($wed, '11:00'), $at($wed, '12:00'))->first();
         $r = $call('POST', route('admin.appointments.reschedule', $openVisit->id, false), ['worker_id' => $worker->id, 'date' => $wed->toDateString(), 'time' => '09:00', 'reason' => 'x']);
-        $check('Office role: reschedule refused (403)', $r->getStatusCode() === 403, 'HTTP '.$r->getStatusCode());
+        $check('Office role: reschedule refused (403)', $r->getStatusCode() === 403, $why($r));
         $r = $call('POST', route('admin.appointments.cancel', $openVisit->id, false), ['reason' => 'x']);
-        $check('Office role: cancel refused (403)', $r->getStatusCode() === 403, 'HTTP '.$r->getStatusCode());
+        $check('Office role: cancel refused (403)', $r->getStatusCode() === 403, $why($r));
         $page = $call('GET', route('admin.appointments.show', $openVisit->id, false));
         $check('Office role: page opens without the buttons', $page->getStatusCode() === 200 && ! str_contains($page->getContent(), 'Move appointment'));
         auth()->guard('user')->setUser($admin);

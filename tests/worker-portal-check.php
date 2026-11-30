@@ -51,6 +51,19 @@ $call = function (string $method, string $uri, array $params = []) use ($kernel)
     return $kernel->handle($request);
 };
 
+// Which mails the fake caught (class and subject), for failure details.
+$mailsCaught = function (): string {
+    $fake = \Illuminate\Support\Facades\Mail::getFacadeRoot();
+    $read = fn (string $prop) => (function () use ($prop) { return property_exists($this, $prop) ? $this->{$prop} : []; })->call($fake);
+    $list = [];
+    foreach (['mailables' => 'sent', 'queuedMailables' => 'queued'] as $prop => $label) {
+        foreach ((array) $read($prop) as $mailable) {
+            $list[] = $label.' '.get_class($mailable).(isset($mailable->subject) && $mailable->subject ? ' "'.$mailable->subject.'"' : '').(property_exists($mailable, 'to') && $mailable->to ? ' to '.implode(',', array_column($mailable->to, 'address')) : '');
+        }
+    }
+
+    return $list ? implode(' | ', $list) : 'none caught (sent through another mailer?)';
+};
 $results = [];
 $check = function (string $name, bool $ok, string $detail = '') use (&$results) {
     $results[] = compact('name', 'ok', 'detail');
@@ -222,7 +235,7 @@ try {
     } catch (Throwable) {
         $mailOk = false;
     }
-    $check('No email sent or queued', $mailOk);
+    $check('No email sent or queued', $mailOk, $mailsCaught());
 
     if (Schema::hasTable('txn_events')) {
         $check('Event log has "visit_done" and "visit_note"', DB::table('txn_events')->where('event', 'visit_done')->where('person_id', $personA->id)->exists()

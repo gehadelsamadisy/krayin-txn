@@ -51,6 +51,19 @@ $call = function (string $method, string $uri, array $params = []) use ($kernel)
     return $kernel->handle($request);
 };
 
+// Which mails the fake caught (class and subject), for failure details.
+$mailsCaught = function (): string {
+    $fake = \Illuminate\Support\Facades\Mail::getFacadeRoot();
+    $read = fn (string $prop) => (function () use ($prop) { return property_exists($this, $prop) ? $this->{$prop} : []; })->call($fake);
+    $list = [];
+    foreach (['mailables' => 'sent', 'queuedMailables' => 'queued'] as $prop => $label) {
+        foreach ((array) $read($prop) as $mailable) {
+            $list[] = $label.' '.get_class($mailable).(isset($mailable->subject) && $mailable->subject ? ' "'.$mailable->subject.'"' : '').(property_exists($mailable, 'to') && $mailable->to ? ' to '.implode(',', array_column($mailable->to, 'address')) : '');
+        }
+    }
+
+    return $list ? implode(' | ', $list) : 'none caught (sent through another mailer?)';
+};
 $results = [];
 $section = '';
 $check = function (string $name, bool $ok, string $detail = '') use (&$results, &$section) {
@@ -156,7 +169,8 @@ try {
         'automation.ai.by_service' => ['Gutter' => ['confirmed' => 'Gutter visit booked for {time}.']],
     ], $adminId);
     $check('Email subject override used for Gutter', BookingEmail::plain($sample('link', 'Gutter')['subject']) === 'Gutter times for Jane', $sample('link', 'Gutter')['subject']);
-    $check('... its intro still the default', $sample('link', 'Gutter')['intro'] === $sample('link', null)['intro']);
+    // Compared as templates: the filled-in text differs anyway ({service} is "gutter" vs "home").
+    $check('... its intro still the default', ServiceTemplates::email('link', 'Gutter')['intro'] === ServiceTemplates::email('link', null)['intro']);
     $check('... other services keep the default subject', BookingEmail::plain($sample('link', 'Siding')['subject']) === BookingEmail::plain($sample('link', null)['subject']));
     $check('AI override used', ServiceTemplates::ai('confirmed', 'Gutter') === 'Gutter visit booked for {time}.');
 
@@ -193,7 +207,7 @@ try {
     } catch (Throwable) {
         $sent = 1;
     }
-    $check('Nothing was sent', $sent === 0);
+    $check('Nothing was sent', $sent === 0, $mailsCaught());
 
     // =====================================================================
     $section = 'Emails screen';
@@ -241,7 +255,8 @@ try {
     $check('"Back to default" for every message -> Gutter uses the defaults again', ServiceTemplates::customizedCount('Gutter') === 0 && ServiceTemplates::email('link', 'Gutter') === ServiceTemplates::email('link', null));
 
     $call('PUT', $emailsUrl, ['reset' => 'all']);
-    $check('"Reset all emails" -> service wording back to the defaults', ! TxnSettings::isSaved('lead_messages.by_service') && ! TxnSettings::isSaved('sms.by_service') && config('lead_messages.by_service.Roof replacement') === $roofBefore);
+    $check('"Reset all emails" -> service wording back to the defaults', ! TxnSettings::isSaved('lead_messages.by_service') && ! TxnSettings::isSaved('sms.by_service') && config('lead_messages.by_service.Roof replacement') === $roofBefore,
+        'email saved: '.var_export(TxnSettings::isSaved('lead_messages.by_service'), true).', sms saved: '.var_export(TxnSettings::isSaved('sms.by_service'), true).', roof same: '.var_export(config('lead_messages.by_service.Roof replacement') === $roofBefore, true));
 
     $check('No call left this machine', Http::recorded()->isEmpty(), Http::recorded()->count().' requests');
 } catch (Throwable $exception) {

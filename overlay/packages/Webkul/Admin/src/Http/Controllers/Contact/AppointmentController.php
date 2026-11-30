@@ -5,6 +5,7 @@ namespace Webkul\Admin\Http\Controllers\Contact;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -225,9 +226,11 @@ class AppointmentController extends Controller
         ]);
     }
 
-    public function reschedule(Request $request, int $activity): RedirectResponse
+    public function reschedule(Request $request, int $activity): RedirectResponse|Response
     {
-        abort_unless(bouncer()->hasPermission('appointments.reschedule'), 403, 'Only admins can move appointments.');
+        if (! bouncer()->hasPermission('appointments.reschedule')) {
+            return $this->forbidden();
+        }
 
         $activity = $this->visit($activity);
         $validated = $request->validate([
@@ -254,9 +257,11 @@ class AppointmentController extends Controller
             ->with('success', 'Moved to '.$start->format('l, M j \a\t g:i A')." with {$worker->name}. Customer: ".(implode(', ', $result['notice']) ?: 'no contact details').'.');
     }
 
-    public function cancel(Request $request, int $activity): RedirectResponse
+    public function cancel(Request $request, int $activity): RedirectResponse|Response
     {
-        abort_unless(bouncer()->hasPermission('appointments.cancel'), 403, 'Only admins can cancel appointments.');
+        if (! bouncer()->hasPermission('appointments.cancel')) {
+            return $this->forbidden();
+        }
 
         $activity = $this->visit($activity);
         $validated = $request->validate([
@@ -275,6 +280,15 @@ class AppointmentController extends Controller
     // =========================================================================
     // Helpers
     // =========================================================================
+
+    /**
+     * "Admins only" as a real 403. Krayin's error handler (debug off) shows its
+     * error page with status 200, so abort(403) would look like a success.
+     */
+    private function forbidden(): Response
+    {
+        return response()->view('admin::errors.index', ['errorCode' => 403], 403);
+    }
 
     /** A customer visit (meeting) by id, or 404. */
     private function visit(int $id)
