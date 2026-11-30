@@ -142,7 +142,9 @@
                     const showEmpty = () => { empty.style.display = list.children.length ? 'none' : ''; };
 
                     document.getElementById(config.button).addEventListener('click', () => {
-                        const entry = document.getElementById(config.template).content.firstElementChild.cloneNode(true);
+                        const template = document.getElementById(config.template);
+                        // Krayin's Vue re-renders the page: a template's rows may be plain children (empty .content).
+                        const entry = (template.content && template.content.firstElementChild ? template.content.firstElementChild : template.firstElementChild).cloneNode(true);
                         entry.querySelectorAll('[data-field]').forEach((input) => {
                             input.name = `${config.field}[${config.next}][${input.dataset.field}]`;
                         });

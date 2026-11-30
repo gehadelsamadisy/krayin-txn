@@ -336,6 +336,16 @@
     @pushOnce('scripts')
         <script>
             (() => {
+// A new row from a <template>. Krayin's Vue re-renders the page and puts a template's
+                // rows in as plain children (its .content is then empty), so both are tried.
+                const fromTemplate = (id) => {
+                    const template = document.getElementById(id);
+                    const first = template.content && template.content.firstElementChild ? template.content.firstElementChild : template.firstElementChild;
+
+                    return first.cloneNode(true);
+                };
+                window.txnFromTemplate = fromTemplate;
+
                 // Changed dates: add and remove rows.
                 let nextChanged = {{ $nextChangedIndex }};
                 // Looked up when used: Vue re-renders the page after load.
@@ -371,7 +381,7 @@
                     }
 
                     if (event.target.closest('#add-changed-day')) {
-                        const entry = document.getElementById('changed-day-template').content.firstElementChild.cloneNode(true);
+                        const entry = fromTemplate('changed-day-template');
                         entry.querySelectorAll('[data-field]').forEach((input) => {
                             input.name = `day_overrides[${nextChanged}][${input.dataset.field}]`;
                         });
@@ -402,8 +412,7 @@
                     }
 
                     if (event.target.closest('#add-time-off')) {
-                        const template = document.getElementById('time-off-template');
-                        const entry = template.content.firstElementChild.cloneNode(true);
+                        const entry = window.txnFromTemplate('time-off-template');
                         entry.querySelectorAll('[data-field]').forEach((input) => {
                             input.name = `time_off[${nextIndex}][${input.dataset.field}]`;
                         });
@@ -423,6 +432,8 @@
                     }
                 });
 
+                // Bound after Vue has re-rendered the page on "load" (elements found earlier are replaced).
+                const bindFields = () => {
                 // Active switch: card colour and text follow it.
                 const active = document.getElementById('is_active');
                 active.addEventListener('change', () => {
@@ -460,6 +471,9 @@
                 };
                 services.addEventListener('input', refreshServices);
                 refreshServices();
+                };
+
+                if (document.readyState === 'complete') { setTimeout(bindFields, 0); } else { window.addEventListener('load', () => setTimeout(bindFields, 0)); }
             })();
         </script>
     @endPushOnce
