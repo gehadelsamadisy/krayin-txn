@@ -307,6 +307,29 @@ can't be texted. **Send booking link** texts the link too when the contact
 has such a number. Customer replies still go to the Messaging Service's
 webhook (TXNHome), not to Krayin.
 
+## Working hours, holidays and days off
+
+Who works when is decided in one place, `Support/Contact/WorkerAvailability`, used by Suggest times, the schedule page, `txn:check-schedules` and every booking made in Krayin.
+
+| Where | What |
+|---|---|
+| Contacts > Workers > Company schedule & holidays | Default weekly hours (several blocks a day: "+ Hours" for a break), **holidays** (one day or several, optionally **every year**), **special hours on a date** (everyone works only within them, e.g. close at 1 PM). |
+| Contacts > Workers > edit | The worker's own weekly hours (blank = company hours), optionally **which visit times they take each weekday** (ticks per day), **different hours on a date** (an extra day, a Saturday, a holiday they cover, or other hours), time off, **Check address** for the start address. |
+
+Order: a worker's own date entry wins (even over a holiday) → company holiday → own weekly hours or company hours → company special hours cut the day → time off taken out. Weekly hours are stored as `{isoDay: [[start, end], ...]}` (the old `[start, end]` still reads); date entries are in `schedule_overrides` (`worker_id` null = company).
+
+## Appointments booked, moved and cancelled in Krayin
+
+- **Book**: "Book appointment" on a lead / contact (Appointments card), on a worker's schedule (also every "Open … · Book" slot) and on the Workers list. Pick the customer, then a suggested time (same engine as booking links) or a day, time and worker; a live check says whether the worker is free ("Book anyway" overrides). By default it is **also booked in Cal.com**: a one-time hidden event with just that time is created and booked at once, then copied in by the normal sync (lead → Appointment Set, worker email, event log). Cal.com emails the customer its confirmation. Unticked (or Cal.com not connected): saved in Krayin only.
+- **Reschedule / Cancel** (appointment page): **admins only**, permissions `appointments.reschedule` and `appointments.cancel` (only the Administrator role has them unless given). A reason is required and kept in the appointment's history. Cal.com bookings are moved / cancelled in Cal.com (under the sync lock, so the webhook adds nothing twice); Krayin-only ones here. The worker is emailed as for any change; the lead moves to Appointment Rescheduled / Canceled.
+- **The customer is always told**: by text and in the Yelp chat (Yelp leads), with the "rescheduled" / "cancelled" wording for the lead's service (Settings > TXN Settings > Emails); by email only for Krayin-only bookings, since Cal.com emails Cal.com bookings itself. The safety guards still apply to each channel. Event: `customer_notified`.
+- Permissions: `appointments` (see), `appointments.create` (book). Give office roles these two in Settings > Roles.
+- Check: `php tests/schedule-appointments-check.php`.
+
+## Yelp messages typed in the Yelp inbox
+
+Messages we type in Yelp itself are saved like any other when the Zap delivers them (shown as "We wrote on Yelp"). The strip at the top of Leads > Yelp messages says when Zapier last delivered a message and how many messages typed in the Yelp inbox arrived in 30 days; if customers write but none of ours arrive, the Zap's trigger isn't forwarding our own messages.
+
 ## How Suggest times picks the worker and times
 
 `Support\Contact\SlotSuggestionService`, settings in `config/slot_finder.php`.

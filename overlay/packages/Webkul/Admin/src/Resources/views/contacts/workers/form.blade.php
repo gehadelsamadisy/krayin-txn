@@ -338,9 +338,9 @@
             (() => {
                 // Changed dates: add and remove rows.
                 let nextChanged = {{ $nextChangedIndex }};
-                const changedList = document.getElementById('changed-day-list');
-                const changedEmpty = document.getElementById('changed-day-empty');
-                const showChangedEmpty = () => { changedEmpty.style.display = changedList.children.length ? 'none' : ''; };
+                // Looked up when used: Vue re-renders the page after load.
+                const changedList = () => document.getElementById('changed-day-list');
+                const showChangedEmpty = () => { document.getElementById('changed-day-empty').style.display = changedList().children.length ? 'none' : ''; };
 
                 document.addEventListener('click', (event) => {
                     if (!(event.target instanceof Element)) {
@@ -376,7 +376,7 @@
                             input.name = `day_overrides[${nextChanged}][${input.dataset.field}]`;
                         });
                         nextChanged += 1;
-                        changedList.appendChild(entry);
+                        changedList().appendChild(entry);
                         showChangedEmpty();
                         entry.querySelector('input').focus();
                     }
@@ -386,16 +386,15 @@
                     if (remove) {
                         remove.closest('.changed-day-entry')?.remove();
                         showChangedEmpty();
-                        changedList.closest('form')?.dispatchEvent(new Event('input', { bubbles: true }));
+                        changedList().closest('form')?.dispatchEvent(new Event('input', { bubbles: true }));
                     }
                 });
             })();
 
             (() => {
                 let nextIndex = {{ $nextTimeOffIndex }};
-                const list = document.getElementById('time-off-list');
-                const empty = document.getElementById('time-off-empty');
-                const showEmpty = () => { empty.style.display = list.children.length ? 'none' : ''; };
+                const list = () => document.getElementById('time-off-list');
+                const showEmpty = () => { document.getElementById('time-off-empty').style.display = list().children.length ? 'none' : ''; };
 
                 document.addEventListener('click', (event) => {
                     if (!(event.target instanceof Element)) {
@@ -409,7 +408,7 @@
                             input.name = `time_off[${nextIndex}][${input.dataset.field}]`;
                         });
                         nextIndex += 1;
-                        list.appendChild(entry);
+                        list().appendChild(entry);
                         showEmpty();
                         entry.querySelector('input').focus();
 

@@ -122,8 +122,8 @@ class AppointmentController extends Controller
         $persons = Person::query()
             ->where(fn ($query) => $query
                 ->where('name', 'like', $like)
-                ->orWhere('emails', 'like', $like)
-                ->orWhere('contact_numbers', 'like', $like))
+                ->orWhereRaw('CAST(emails AS CHAR) LIKE ?', [$like])
+                ->orWhereRaw('CAST(contact_numbers AS CHAR) LIKE ?', [$like]))
             ->orderBy('name')
             ->limit(12)
             ->get();

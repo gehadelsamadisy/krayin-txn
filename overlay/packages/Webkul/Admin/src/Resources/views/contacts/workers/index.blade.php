@@ -39,6 +39,10 @@
                     <a href="{{ route('admin.contacts.workers.settings') }}" class="secondary-button">Company schedule & holidays</a>
                 @endif
 
+                @if (bouncer()->hasPermission('appointments.create'))
+                    <a href="{{ route('admin.appointments.create') }}" class="secondary-button">Book appointment</a>
+                @endif
+
                 @if (bouncer()->hasPermission('contacts.workers.create'))
                     <a href="{{ route('admin.contacts.workers.create') }}" class="primary-button">Register worker</a>
                 @endif

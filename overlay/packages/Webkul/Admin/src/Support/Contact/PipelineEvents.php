@@ -46,6 +46,7 @@ final class PipelineEvents
         'visit_done' => ['Visit done (worker)', 'bookings'],
         'visit_reopened' => ['Visit not done (worker)', 'bookings'],
         'visit_note' => ['Visit note (worker)', 'bookings'],
+        'customer_notified' => ['Customer told of a change', 'bookings'],
         'staff_notified' => ['Staff notified', 'automation'],
         'automation_skipped' => ['Automation skipped', 'automation'],
         'automation_blocked' => ['Blocked by a guard', 'automation'],

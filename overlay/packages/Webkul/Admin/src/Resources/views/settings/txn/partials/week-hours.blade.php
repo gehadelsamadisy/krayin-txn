@@ -156,7 +156,8 @@
                 });
             };
 
-            document.querySelectorAll('[data-week]').forEach((week) => {
+            // Vue re-renders the page when it mounts on "load": set up after that.
+            const setup = () => document.querySelectorAll('[data-week]').forEach((week) => {
                 const field = week.dataset.field;
 
                 week.addEventListener('input', () => update(week));
@@ -202,6 +203,8 @@
 
                 update(week);
             });
+
+            if (document.readyState === 'complete') { setTimeout(setup, 0); } else { window.addEventListener('load', () => setTimeout(setup, 0)); }
         })();
     </script>
 @endPushOnce
