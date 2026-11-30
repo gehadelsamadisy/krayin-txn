@@ -64,6 +64,14 @@ $mailsCaught = function (): string {
 
     return $list ? implode(' | ', $list) : 'none caught (sent through another mailer?)';
 };
+
+// How many mails the fake caught (sent + queued). Laravel's Mail::assert* helpers need
+// PHPUnit, which the production image doesn't have, so the fake is read directly.
+$mailCount = function (): int {
+    $fake = \Illuminate\Support\Facades\Mail::getFacadeRoot();
+
+    return (function () { return count($this->mailables ?? []) + count($this->queuedMailables ?? []); })->call($fake);
+};
 $results = [];
 $section = '';
 $check = function (string $name, bool $ok, string $detail = '') use (&$results, &$section) {
@@ -201,13 +209,7 @@ try {
     } catch (InvalidArgumentException) {
         $check('Unknown change kind -> refused', true);
     }
-    $sent = 0;
-    try {
-        Mail::assertNothingSent();
-    } catch (Throwable) {
-        $sent = 1;
-    }
-    $check('Nothing was sent', $sent === 0, $mailsCaught());
+    $check('Nothing was sent', $mailCount() === 0, $mailsCaught());
 
     // =====================================================================
     $section = 'Emails screen';
@@ -255,8 +257,8 @@ try {
     $check('"Back to default" for every message -> Gutter uses the defaults again', ServiceTemplates::customizedCount('Gutter') === 0 && ServiceTemplates::email('link', 'Gutter') === ServiceTemplates::email('link', null));
 
     $call('PUT', $emailsUrl, ['reset' => 'all']);
-    $check('"Reset all emails" -> service wording back to the defaults', ! TxnSettings::isSaved('lead_messages.by_service') && ! TxnSettings::isSaved('sms.by_service') && config('lead_messages.by_service.Roof replacement') === $roofBefore,
-        'email saved: '.var_export(TxnSettings::isSaved('lead_messages.by_service'), true).', sms saved: '.var_export(TxnSettings::isSaved('sms.by_service'), true).', roof same: '.var_export(config('lead_messages.by_service.Roof replacement') === $roofBefore, true));
+    $check('"Reset all emails" -> service wording back to the defaults', ! TxnSettings::isSaved('lead_messages.by_service') && ! TxnSettings::isSaved('sms.by_service') && config('lead_messages.by_service') == TxnSettings::default('lead_messages.by_service'),
+        'email saved: '.var_export(TxnSettings::isSaved('lead_messages.by_service'), true).', sms saved: '.var_export(TxnSettings::isSaved('sms.by_service'), true).', back to the default map: '.var_export(config('lead_messages.by_service') == TxnSettings::default('lead_messages.by_service'), true));
 
     $check('No call left this machine', Http::recorded()->isEmpty(), Http::recorded()->count().' requests');
 } catch (Throwable $exception) {

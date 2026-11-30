@@ -199,9 +199,9 @@ class AppointmentController extends Controller
     // One appointment: details, reschedule, cancel
     // =========================================================================
 
-    public function show(int $activity): View
+    public function show(int $id): View
     {
-        $activity = $this->visit($activity);
+        $activity = $this->visit($id);
         [$person, $lead] = $this->appointments->customerOf($activity);
         $additional = is_array($activity->additional) ? $activity->additional : (json_decode((string) $activity->additional, true) ?: []);
         $start = CarbonImmutable::parse($activity->schedule_from);
@@ -226,13 +226,13 @@ class AppointmentController extends Controller
         ]);
     }
 
-    public function reschedule(Request $request, int $activity): RedirectResponse|Response
+    public function reschedule(Request $request, int $id): RedirectResponse|Response
     {
         if (! bouncer()->hasPermission('appointments.reschedule')) {
             return $this->forbidden();
         }
 
-        $activity = $this->visit($activity);
+        $activity = $this->visit($id);
         $validated = $request->validate([
             'worker_id' => ['required', 'integer', 'exists:workers,id'],
             'date' => ['required', 'date_format:Y-m-d'],
@@ -257,13 +257,13 @@ class AppointmentController extends Controller
             ->with('success', 'Moved to '.$start->format('l, M j \a\t g:i A')." with {$worker->name}. Customer: ".(implode(', ', $result['notice']) ?: 'no contact details').'.');
     }
 
-    public function cancel(Request $request, int $activity): RedirectResponse|Response
+    public function cancel(Request $request, int $id): RedirectResponse|Response
     {
         if (! bouncer()->hasPermission('appointments.cancel')) {
             return $this->forbidden();
         }
 
-        $activity = $this->visit($activity);
+        $activity = $this->visit($id);
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:500'],
         ], [

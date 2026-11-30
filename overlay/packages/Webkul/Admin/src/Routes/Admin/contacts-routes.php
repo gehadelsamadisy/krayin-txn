@@ -122,6 +122,7 @@ Route::prefix('contacts')->group(function () {
     });
 
     // Customer appointments booked, moved and cancelled in Krayin (permissions in acl.php: appointments.*).
+    // The parameter is {id}, not {activity}: Krayin binds {activity} to the Activity model.
     Route::controller(AppointmentController::class)->prefix('appointments')->group(function () {
         Route::get('book', 'create')->name('admin.appointments.create');
 
@@ -133,11 +134,11 @@ Route::prefix('contacts')->group(function () {
 
         Route::get('check', 'check')->name('admin.appointments.check');
 
-        Route::get('{activity}', 'show')->whereNumber('activity')->name('admin.appointments.show');
+        Route::get('{id}', 'show')->whereNumber('id')->name('admin.appointments.show');
 
-        Route::post('{activity}/reschedule', 'reschedule')->whereNumber('activity')->name('admin.appointments.reschedule');
+        Route::post('{id}/reschedule', 'reschedule')->whereNumber('id')->name('admin.appointments.reschedule');
 
-        Route::post('{activity}/cancel', 'cancel')->whereNumber('activity')->name('admin.appointments.cancel');
+        Route::post('{id}/cancel', 'cancel')->whereNumber('id')->name('admin.appointments.cancel');
     });
 });
 

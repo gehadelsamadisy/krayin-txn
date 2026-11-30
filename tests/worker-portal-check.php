@@ -64,6 +64,14 @@ $mailsCaught = function (): string {
 
     return $list ? implode(' | ', $list) : 'none caught (sent through another mailer?)';
 };
+
+// How many mails the fake caught (sent + queued). Laravel's Mail::assert* helpers need
+// PHPUnit, which the production image doesn't have, so the fake is read directly.
+$mailCount = function (): int {
+    $fake = \Illuminate\Support\Facades\Mail::getFacadeRoot();
+
+    return (function () { return count($this->mailables ?? []) + count($this->queuedMailables ?? []); })->call($fake);
+};
 $results = [];
 $check = function (string $name, bool $ok, string $detail = '') use (&$results) {
     $results[] = compact('name', 'ok', 'detail');
@@ -228,13 +236,7 @@ try {
     $check('Visit page shows the note and "Done"', str_contains($body($shown), 'Roof measured, 2 skylights.') && str_contains($body($shown), 'Undo'));
 
     $check('No activity.update.* event fired (so no workflow email)', $fired === 0, "{$fired} fired");
-    try {
-        Mail::assertNothingSent();
-        Mail::assertNothingQueued();
-        $mailOk = true;
-    } catch (Throwable) {
-        $mailOk = false;
-    }
+    $mailOk = $mailCount() === 0;
     $check('No email sent or queued', $mailOk, $mailsCaught());
 
     if (Schema::hasTable('txn_events')) {

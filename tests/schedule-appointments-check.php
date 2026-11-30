@@ -169,7 +169,9 @@ try {
     $check('Book (Krayin only) -> visit on the worker\'s day', $visit && $r->isRedirect(), 'HTTP '.$r->getStatusCode());
     $check('... linked to the customer, not as a participant', $visit && DB::table('person_activities')->where('activity_id', $visit->id)->where('person_id', $personId)->exists()
         && DB::table('activity_participants')->where('activity_id', $visit->id)->doesntExist());
-    $check('Appointment page opens', $visit && $call('GET', route('admin.appointments.show', $visit->id, false))->getStatusCode() === 200);
+    $page = $visit ? $call('GET', route('admin.appointments.show', $visit->id, false)) : null;
+    // Krayin shows its error page with status 200, so the page must also show the visit.
+    $check('Appointment page opens', $page && $page->getStatusCode() === 200 && str_contains((string) $page->getContent(), 'Flex Check Customer') && str_contains((string) $page->getContent(), 'Change this appointment'), $page ? $why($page) : 'no visit');
     $check('Booking page opens with the customer', $call('GET', route('admin.appointments.create', ['person' => $personId], false))->getStatusCode() === 200);
 
     $r = $call('POST', route('admin.appointments.store', [], false), ['person_id' => $personId, 'worker_id' => $worker->id, 'date' => $wed->toDateString(), 'time' => '11:00', 'in_calcom' => 0]);
