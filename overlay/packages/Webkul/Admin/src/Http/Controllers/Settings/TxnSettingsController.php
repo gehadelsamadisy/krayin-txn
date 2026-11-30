@@ -520,13 +520,72 @@ class TxnSettingsController extends Controller
             $values['sms.templates.booking_link'] = (string) $request->input('sms_booking_link', '');
         }
 
-        foreach (['sms_reminder' => 'reminder', 'sms_final' => 'final', 'sms_cancelled' => 'cancelled'] as $input => $template) {
+        foreach (['sms_reminder' => 'reminder', 'sms_final' => 'final', 'sms_cancelled' => 'cancelled', 'sms_rescheduled' => 'rescheduled'] as $input => $template) {
             if ($request->has($input)) {
                 $values["sms.templates.{$template}"] = (string) $request->input($input, '');
             }
         }
 
+        if ($request->has('svc_sent')) {
+            $values += $this->serviceWording($request);
+        }
+
         return $values;
+    }
+
+    /**
+     * "Service-specific wording" on the Emails screen -> the three
+     * by_service maps (ServiceTemplates). Rows svc[i][category] with
+     * email[kind][part], sms[kind], ai[kind]: only customized messages are
+     * sent (the others' fields are disabled). A part equal to the default is
+     * not stored (it follows the default). Services not on the form (no
+     * longer on the Services list) keep what they had.
+     */
+    private function serviceWording(Request $request): array
+    {
+        $same = fn ($text, $default) => trim(str_replace("\r\n", "\n", (string) $text)) === trim(str_replace("\r\n", "\n", (string) $default));
+        $maps = [];
+
+        foreach (\Webkul\Admin\Support\Contact\ServiceTemplates::KEYS as $channel => $key) {
+            $maps[$channel] = (array) config($key, []);
+        }
+
+        foreach ((array) $request->input('svc', []) as $row) {
+            $category = is_array($row) ? trim((string) ($row['category'] ?? '')) : '';
+
+            if ($category === '') {
+                continue;
+            }
+
+            $email = [];
+            foreach ((array) ($row['email'] ?? []) as $kind => $parts) {
+                foreach (is_array($parts) ? $parts : [] as $part => $text) {
+                    if (! $same($text, config("lead_messages.templates.{$kind}.{$part}"))) {
+                        $email[$kind][$part] = (string) $text;
+                    }
+                }
+            }
+
+            $texts = [];
+            foreach (['sms' => 'sms.templates', 'ai' => 'automation.ai.templates'] as $channel => $prefix) {
+                $texts[$channel] = [];
+                foreach ((array) ($row[$channel] ?? []) as $kind => $text) {
+                    if (is_scalar($text) && ! $same($text, config("{$prefix}.{$kind}"))) {
+                        $texts[$channel][$kind] = (string) $text;
+                    }
+                }
+            }
+
+            foreach (['email' => $email, 'sms' => $texts['sms'], 'ai' => $texts['ai']] as $channel => $wording) {
+                unset($maps[$channel][$category]);
+
+                if ($wording) {
+                    $maps[$channel][$category] = $wording;
+                }
+            }
+        }
+
+        return collect(\Webkul\Admin\Support\Contact\ServiceTemplates::KEYS)->mapWithKeys(fn ($key, $channel) => [$key => $maps[$channel]])->all();
     }
 
     /**
@@ -548,9 +607,10 @@ class TxnSettingsController extends Controller
             'reminder_no_times' => ['Reminder (no times left)', $sample('reminder', [], null)],
             'final' => ['Final', $sample('final', [], null)],
             'cancelled' => ['Cancellation', $sample('cancelled', [], null)],
+            'rescheduled' => ['Appointment moved', $sample('rescheduled', [], null)],
         ];
 
-        return [
+        return $this->serviceWordingExtras() + [
             'placeholders' => TxnSettings::PLACEHOLDERS,
             'smsPlaceholders' => TxnSettings::SMS_PLACEHOLDERS,
             'smsSampleVars' => $mail->smsVars('Jane', 'gutter', 'https://cal.com/example'),
@@ -559,8 +619,54 @@ class TxnSettingsController extends Controller
                 'label' => $preview[0],
                 'kind' => $preview[1]['kind'],
                 'offer' => $preview[1]['kind'] !== 'final' && $preview[1]['url'] && $preview[1]['times'],
+                // Whether the closing is shown (BookingEmail::texts).
+                'closing' => ($preview[1]['kind'] !== 'final' && $preview[1]['url'] && $preview[1]['times']) || in_array($preview[1]['kind'], BookingEmail::CHANGE_KINDS, true),
                 'html' => view('admin::emails.booking-link', $preview[1])->render(),
             ])->all(),
+        ];
+    }
+
+    /**
+     * Emails screen, "Service-specific wording": the services (Settings >
+     * Services), the message kinds with their fields, the default texts (to
+     * prefill a message being customized) and each service's saved wording.
+     */
+    private function serviceWordingExtras(): array
+    {
+        $templates = \Webkul\Admin\Support\Contact\ServiceTemplates::class;
+        $fields = TxnSettings::fields();
+        $label = fn (string $key, string $prefix) => preg_replace('/^'.preg_quote($prefix, '/').'/', '', $fields[$key][2]);
+
+        $kinds = [
+            'email' => collect($templates::EMAIL_KINDS)->mapWithKeys(fn ($kind) => [$kind => [
+                'label' => TxnSettings::EMAIL_PARTS[$kind][0],
+                'parts' => collect(TxnSettings::EMAIL_PARTS[$kind][1])->map(fn ($part, $name) => [
+                    'label' => $part[0], 'one_line' => $part[1], 'default' => (string) config("lead_messages.templates.{$kind}.{$name}"),
+                ])->all(),
+            ]])->all(),
+            'sms' => collect($templates::SMS_KINDS)->mapWithKeys(fn ($kind) => [$kind => [
+                'label' => ucfirst($label("sms.templates.{$kind}", 'Text message: ')),
+                'default' => (string) config("sms.templates.{$kind}"),
+                'max' => $fields["sms.templates.{$kind}"][3]['max'],
+            ]])->all(),
+            'ai' => collect($templates::AI_KINDS)->mapWithKeys(fn ($kind) => [$kind => [
+                'label' => ucfirst($label("automation.ai.templates.{$kind}", 'Message: ')),
+                'default' => (string) config("automation.ai.templates.{$kind}"),
+                'max' => $fields["automation.ai.templates.{$kind}"][3]['max'],
+            ]])->all(),
+        ];
+
+        $services = collect($templates::categories())->mapWithKeys(fn ($category) => [$category => [
+            'email' => $templates::overrides('email', $category),
+            'sms' => $templates::overrides('sms', $category),
+            'ai' => $templates::overrides('ai', $category),
+            'count' => $templates::customizedCount($category),
+        ]])->all();
+
+        return [
+            'svcKinds' => $kinds,
+            'svcServices' => $services,
+            'aiPlaceholders' => TxnSettings::AI_PLACEHOLDERS,
         ];
     }
 
@@ -576,6 +682,7 @@ class TxnSettingsController extends Controller
             'sender' => config('lead_messages'),
             // Sample canceled visit for {appointment} (cancellation email).
             'appointment' => now($tz)->addDays(2)->setTime(9, 0)->format('l, M j \a\t g:i A'),
+            'property_address' => '1234 Sample St, Houston, TX',
         ];
 
         return $data + $mail->texts($kind, $data) + ['parts' => $mail->sharedParts($data)];

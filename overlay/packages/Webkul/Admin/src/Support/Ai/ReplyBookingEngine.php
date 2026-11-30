@@ -634,12 +634,17 @@ final class ReplyBookingEngine
     // Texts
     // =========================================================================
 
-    /** A customer message from automation.ai.templates.{$name}. */
+    /**
+     * A customer message from automation.ai.templates.{$name}, or the lead's
+     * service-specific wording when there is one (ServiceTemplates::ai).
+     */
     private function template(string $name, Person $person, object $link, array $vars): string
     {
         $first = trim(strtok(trim((string) $person->name), ' ') ?: '');
+        $lead = ! empty($link->lead_id) ? Lead::query()->find($link->lead_id) : null;
+        $category = $lead ? app(BookingEmail::class)->serviceCategory($lead) : null;
 
-        return trim(BookingEmail::fill((string) config("automation.ai.templates.{$name}"), $vars + [
+        return trim(BookingEmail::fill(\Webkul\Admin\Support\Contact\ServiceTemplates::ai($name, $category), $vars + [
             'first_name' => $first !== '' ? ucfirst(mb_strtolower($first)) : 'there',
             'time' => '',
             'times' => '',

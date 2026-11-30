@@ -23,6 +23,12 @@ use Webkul\Contact\Models\Person;
  * three the header, greeting, button label, plain-text link line, "button
  * doesn't work" line and signature. Placeholders: see self::vars(). **text**
  * is bold in the HTML email and plain in the text email.
+ *
+ * Service-specific wording: subject/intro/closing and the texts can differ
+ * per service category (ServiceTemplates, Emails > Service-specific
+ * wording); texts() and smsText() pick it by the lead's category.
+ * cancelled / rescheduled (a booked visit changed): appointmentChange()
+ * returns the ready email and text without sending.
  */
 final class BookingEmail
 {
@@ -111,7 +117,25 @@ final class BookingEmail
             'office_phone' => (string) $s['office_phone'],
             'call' => $s['rep_cell'] ? "call or text us at {$s['rep_cell']}" : 'give us a call',
             'timezone' => (string) $data['timezoneLabel'],
-            'appointment' => (string) ($data['appointment'] ?? ''),
+        ] + self::appointmentVars($data);
+    }
+
+    /**
+     * {appointment} "Tuesday, Mar 2 at 9:00 AM", {appointment_date} "Tuesday,
+     * Mar 2", {appointment_time} "9:00 AM", {property_address}. Date and time
+     * come from $values when given, else from splitting {appointment} at its
+     * last " at ".
+     */
+    private static function appointmentVars(array $values): array
+    {
+        $appointment = trim((string) ($values['appointment'] ?? ''));
+        $at = mb_strrpos($appointment, ' at ');
+
+        return [
+            'appointment' => $appointment,
+            'appointment_date' => (string) ($values['appointment_date'] ?? ($at !== false ? mb_substr($appointment, 0, $at) : $appointment)),
+            'appointment_time' => (string) ($values['appointment_time'] ?? ($at !== false ? mb_substr($appointment, $at + 4) : '')),
+            'property_address' => (string) ($values['property_address'] ?? ''),
         ];
     }
 
@@ -150,7 +174,7 @@ final class BookingEmail
     }
 
     /** Placeholder values for the text messages (TxnSettings::SMS_PLACEHOLDERS). */
-    public function smsVars(string $firstName, string $service, string $url, string $appointment = ''): array
+    public function smsVars(string $firstName, string $service, string $url, string $appointment = '', array $extra = []): array
     {
         $sender = config('lead_messages');
 
@@ -162,20 +186,24 @@ final class BookingEmail
             'rep_cell' => (string) ($sender['rep_cell'] ?? ''),
             'service' => $service,
             'link' => $url,
-            'appointment' => $appointment,
-        ];
+        ] + self::appointmentVars(['appointment' => $appointment] + $extra);
     }
 
     /**
      * A text message for $person from template sms.templates.{$template}:
-     * booking_link, reminder, final, cancelled. With a $url, the link always
-     * reaches the customer whatever the wording; final and cancelled have none.
+     * booking_link, reminder, final, cancelled, rescheduled; the lead's
+     * service-specific wording when there is one (ServiceTemplates::sms).
+     * With a $url, the link always reaches the customer whatever the wording;
+     * final, cancelled and rescheduled have none. $extra: appointment_date,
+     * appointment_time, property_address (see appointmentVars()).
      */
-    public function smsText(Person $person, $lead, string $url, string $template = 'booking_link', string $appointment = ''): string
+    public function smsText(Person $person, $lead, string $url, string $template = 'booking_link', string $appointment = '', array $extra = []): string
     {
         $firstName = strtok(trim((string) $person->name), ' ') ?: 'there';
-        $service = mb_strtolower($this->serviceCategory($lead) ?? $this->serviceName($lead) ?? 'home');
-        $text = trim(self::fill(config("sms.templates.{$template}") ?: config('sms.templates.booking_link'), $this->smsVars($firstName, $service, $url, $appointment)));
+        $category = $this->serviceCategory($lead);
+        $service = mb_strtolower($category ?? $this->serviceName($lead) ?? 'home');
+        $template = ServiceTemplates::sms($template, $category) ?: ServiceTemplates::sms('booking_link', $category);
+        $text = trim(self::fill($template, $this->smsVars($firstName, $service, $url, $appointment, $extra)));
 
         return $url === '' || str_contains($text, $url) ? $text : trim("{$text} {$url}");
     }
@@ -188,10 +216,13 @@ final class BookingEmail
      */
     public function data(Person $person, $lead, string $timezone, array $slots, ?string $url, string $kind = 'link'): array
     {
+        $category = $this->serviceCategory($lead);
         $data = [
             'kind' => $kind,
             'firstName' => strtok(trim((string) $person->name), ' ') ?: 'there',
-            'service' => mb_strtolower($this->serviceCategory($lead) ?? $this->serviceName($lead) ?? 'home'),
+            // The lead's service category: picks the service-specific wording (ServiceTemplates).
+            'category' => $category,
+            'service' => mb_strtolower($category ?? $this->serviceName($lead) ?? 'home'),
             'times' => collect($slots)
                 ->sort()
                 ->map(fn (string $slot) => CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $timezone)->format('l, M j \a\t g:i A'))
@@ -205,14 +236,20 @@ final class BookingEmail
         return $data + $this->texts($kind, $data) + ['parts' => $this->sharedParts($data)];
     }
 
+    /** Kinds about a booked visit that changed: no times or button, the closing always shown. */
+    public const CHANGE_KINDS = ['cancelled', 'rescheduled'];
+
     /**
      * Subject, intro (before the times) and closing (after the button) for
-     * $kind, from the templates. A reminder without open times uses
-     * intro_no_times; the closing only goes with times and a link.
+     * $kind, from the templates: the service-specific wording for
+     * $data['category'] when there is one, else the default
+     * (ServiceTemplates::email). A reminder without open times uses
+     * intro_no_times; the closing goes with times and a link, and always in
+     * the cancelled / rescheduled emails.
      */
     public function texts(string $kind, array $data): array
     {
-        $templates = (array) config("lead_messages.templates.{$kind}", []);
+        $templates = ServiceTemplates::email($kind, $data['category'] ?? null);
         $vars = $this->vars($data);
         $offer = $kind !== 'final' && $data['url'] && $data['times'];
         $intro = $kind === 'reminder' && ! $offer ? 'intro_no_times' : 'intro';
@@ -220,7 +257,56 @@ final class BookingEmail
         return [
             'subject' => self::fill($templates['subject'] ?? '', $vars),
             'intro' => self::fill($templates[$intro] ?? '', $vars),
-            'closing' => $offer ? self::fill($templates['closing'] ?? '', $vars) : '',
+            'closing' => $offer || in_array($kind, self::CHANGE_KINDS, true) ? self::fill($templates['closing'] ?? '', $vars) : '',
+        ];
+    }
+
+    /**
+     * Ready-to-send wording for a visit that was cancelled or moved, for
+     * $person / $lead (the lead's service picks the service-specific wording).
+     * Sends nothing: pass 'data' to send($kind, $to, $data, $person, $lead) for
+     * the email (it checks the mail key, keeps a copy in Mail > Sent) and
+     * 'sms' to SmsSender::send($person, $sms, $lead). Guards apply there.
+     *
+     * $kind: 'cancelled' or 'rescheduled'.
+     * $vars (all optional):
+     *   starts_at         DateTimeInterface|string, the (new) visit time as
+     *                     stored (wall-clock time, not converted)
+     *   appointment_date  "Tuesday, Mar 2" (default: from starts_at)
+     *   appointment_time  "9:00 AM" (default: from starts_at)
+     *   property_address  the visit address (default "your property")
+     *
+     * @return array{kind: string, category: ?string, subject: string, html: string, text: string, sms: string, data: array}
+     */
+    public function appointmentChange(string $kind, Person $person, $lead, array $vars = []): array
+    {
+        if (! in_array($kind, self::CHANGE_KINDS, true)) {
+            throw new \InvalidArgumentException("Unknown appointment change \"{$kind}\"; use cancelled or rescheduled.");
+        }
+
+        $start = $vars['starts_at'] ?? null;
+        $start = $start instanceof \DateTimeInterface ? CarbonImmutable::instance($start) : ($start ? CarbonImmutable::parse((string) $start) : null);
+        $date = (string) ($vars['appointment_date'] ?? ($start ? $start->format('l, M j') : ''));
+        $time = (string) ($vars['appointment_time'] ?? ($start ? $start->format('g:i A') : ''));
+        $address = trim((string) ($vars['property_address'] ?? '')) ?: 'your property';
+        $visit = [
+            'appointment' => trim($date.($time !== '' ? " at {$time}" : '')),
+            'appointment_date' => $date,
+            'appointment_time' => $time,
+            'property_address' => $address,
+        ];
+
+        $data = array_merge($this->data($person, $lead, (string) config('slot_finder.timezone'), [], null, $kind), $visit);
+        $data = array_merge($data, $this->texts($kind, $data), ['parts' => $this->sharedParts($data)]);
+
+        return [
+            'kind' => $kind,
+            'category' => $data['category'],
+            'subject' => self::plain($data['subject']),
+            'html' => view('admin::emails.booking-link', $data)->render(),
+            'text' => view('admin::emails.booking-link-text', $data)->render(),
+            'sms' => $this->smsText($person, $lead, '', $kind, $visit['appointment'], $visit),
+            'data' => $data,
         ];
     }
 

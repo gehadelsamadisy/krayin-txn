@@ -117,5 +117,8 @@ return [
             'new_times' => 'No problem, {first_name}. Here are other times we can come: {times}. Just reply with the one that works for you. - {company}',
             'ask_details' => 'Great, {time} works! To confirm the visit, please reply with your {fields}. - {company}',
         ],
+        // Per service category {category: {kind: text}} (Support\Contact\ServiceTemplates;
+        // Settings > TXN Settings > Emails > Service-specific wording). Empty = the templates above.
+        'by_service' => [],
     ],
 ];
