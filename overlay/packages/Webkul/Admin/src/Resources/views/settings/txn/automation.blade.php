@@ -77,6 +77,7 @@
                     <div class="tc-options">
                         <span class="tc-label">When a customer cancels</span>
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.cancel_notice', 'help' => '"Your appointment on … has been canceled. To reschedule, call or text us." Once, no follow-ups after it. Wording on Emails.'])
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.confirmation', 'help' => 'When a visit is booked (booking link, AI reply or staff): "Your free estimate is booked for … at … at (address)". Cal.com\'s own email does not always show the time (Yelp\'s inbox drops it). Wording on the Emails screen.'])
                     </div>
                 </div>
             </section>

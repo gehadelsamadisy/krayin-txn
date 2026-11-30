@@ -236,8 +236,8 @@ final class BookingEmail
         return $data + $this->texts($kind, $data) + ['parts' => $this->sharedParts($data)];
     }
 
-    /** Kinds about a booked visit that changed: no times or button, the closing always shown. */
-    public const CHANGE_KINDS = ['cancelled', 'rescheduled'];
+    /** Kinds about a booked visit (booked, moved, cancelled): no times or button, the closing always shown. */
+    public const CHANGE_KINDS = ['cancelled', 'rescheduled', 'confirmed'];
 
     /**
      * Subject, intro (before the times) and closing (after the button) for
@@ -281,7 +281,7 @@ final class BookingEmail
     public function appointmentChange(string $kind, Person $person, $lead, array $vars = []): array
     {
         if (! in_array($kind, self::CHANGE_KINDS, true)) {
-            throw new \InvalidArgumentException("Unknown appointment change \"{$kind}\"; use cancelled or rescheduled.");
+            throw new \InvalidArgumentException("Unknown appointment change \"{$kind}\"; use cancelled, rescheduled or confirmed.");
         }
 
         $start = $vars['starts_at'] ?? null;

@@ -72,6 +72,13 @@ return [
             'intro' => 'Your appointment with {company} has been moved to **{appointment_date} at {appointment_time}** at {property_address}.',
             'closing' => 'If anything changes, just reply to this email or {call}.',
         ],
+        // The customer booked (link, AI reply or staff): the visit written out
+        // (Email engine, "Booking confirmation email"; BookingEmail::appointmentChange).
+        'confirmed' => [
+            'subject' => 'Your free estimate is booked for {appointment_date} | {company}',
+            'intro' => 'Thank you for booking with {company}. Your **free, no-obligation {service} estimate** is set for **{appointment_date} at {appointment_time}** at {property_address}.',
+            'closing' => 'If anything changes, use the reschedule or cancel link in your booking email, reply to this email or {call}.',
+        ],
     ],
 
     // Service-specific wording (Support\Contact\ServiceTemplates), changed in

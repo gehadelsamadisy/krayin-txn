@@ -221,6 +221,11 @@ final class TxnSettings
             'intro' => ['Text', false, true],
             'closing' => ['Closing', false, false],
         ]],
+        'confirmed' => ['Booking confirmation email (appointment booked)', [
+            'subject' => ['Subject', true, true],
+            'intro' => ['Text', false, true],
+            'closing' => ['Closing', false, false],
+        ]],
     ];
 
     /** Placeholders allowed in the AI reply booking messages (ReplyBookingEngine::template). */
@@ -352,6 +357,7 @@ final class TxnSettings
             'automation.email.final' => ['automation', 'bool', 'Final email', []],
             'automation.email.lost' => ['automation', 'bool', 'Mark Lost after the last follow-up', []],
             'automation.email.cancel_notice' => ['automation', 'bool', 'Cancellation email', []],
+            'automation.email.confirmation' => ['automation', 'bool', 'Booking confirmation email', []],
             'automation.sms.enabled' => ['automation', 'bool', 'SMS engine', []],
             'automation.sms.booking_link' => ['automation', 'bool', 'Text the booking link', []],
             'automation.sms.reminder' => ['automation', 'bool', 'Reminder text', []],

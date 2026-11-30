@@ -8,7 +8,7 @@
 
     @php
         $groups = \Webkul\Admin\Support\Contact\TxnSettings::EMAIL_PARTS;
-        $groupIcons = ['shared' => 'pen', 'link' => 'mail', 'reminder' => 'bell', 'final' => 'clock', 'cancelled' => 'alert', 'rescheduled' => 'calendar'];
+        $groupIcons = ['shared' => 'pen', 'link' => 'mail', 'reminder' => 'bell', 'final' => 'clock', 'cancelled' => 'alert', 'rescheduled' => 'calendar', 'confirmed' => 'calendar'];
         $smsKey = 'sms.templates.booking_link';
         $smsValue = old('sms_booking_link', $values[$smsKey]);
 

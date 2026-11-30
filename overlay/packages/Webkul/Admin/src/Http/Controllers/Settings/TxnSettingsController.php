@@ -608,6 +608,7 @@ class TxnSettingsController extends Controller
             'final' => ['Final', $sample('final', [], null)],
             'cancelled' => ['Cancellation', $sample('cancelled', [], null)],
             'rescheduled' => ['Appointment moved', $sample('rescheduled', [], null)],
+            'confirmed' => ['Booking confirmation', $sample('confirmed', [], null)],
         ];
 
         return $this->serviceWordingExtras() + [

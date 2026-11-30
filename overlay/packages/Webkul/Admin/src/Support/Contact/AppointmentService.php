@@ -171,6 +171,13 @@ final class AppointmentService
         $this->workerMail->booked($activity, $person, [$worker->id]);
         $this->record('booking_received', PipelineEvents::name($person).' was booked by '.$this->staffName().' for '.$start->format('D M j, g:i A')." with {$worker->name} (Krayin only)", $activity, $person, $lead);
 
+        // Automation as for a Cal.com booking (the customer's confirmation email).
+        try {
+            \Illuminate\Support\Facades\Event::dispatch('txn.booking.changed', ['booked', $activity, $person, $lead, 'Booked in Krayin', true]);
+        } catch (\Throwable $exception) {
+            \Illuminate\Support\Facades\Log::error('Automation after a Krayin booking failed.', ['activity_id' => $activity->id, 'error' => $exception->getMessage()]);
+        }
+
         return $activity;
     }
 

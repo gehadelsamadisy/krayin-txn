@@ -402,6 +402,15 @@ try {
     $check('Signed booking -> 202, saved like the Sync button, lead -> Appointment Scheduled', $status === 202 && $stageCode($lead2) === 'appointment-set', "HTTP {$status}, stage ".$stageCode($lead2));
     $check('... logged "booked … with …" by "Cal.com webhook"', $received && $received->actor === 'Cal.com webhook' && str_contains($received->summary, 'booked'), json_encode($received));
     $check('Booked -> no follow-up left on the schedule for that lead', $rowsOf($lead2, 'pending')->isEmpty());
+    $confirmed = $events('confirmation_sent', $lead2)->first();
+    $bookedDay = $start->setTimezone(config('slot_finder.timezone'))->format('l, M j');
+    $bookedTime = $start->setTimezone(config('slot_finder.timezone'))->format('g:i A');
+    $confirmMail = collect(app('mail.manager')->mailer('array')->getSymfonyTransport()->messages())
+        ->map(fn ($sent) => $sent->getOriginalMessage())
+        ->last(fn ($m) => str_contains((string) $m->getSubject(), 'is booked for'));
+    $check('Booked -> confirmation email with the date and time written in it', $confirmed && str_contains($confirmed->summary, 'by email')
+        && $confirmMail && str_contains((string) $confirmMail->getSubject(), $bookedDay)
+        && str_contains((string) $confirmMail->getTextBody(), "{$bookedDay} at {$bookedTime}"), $confirmed->summary ?? 'not logged');
 
     // The customer cancels: a cancellation email (test address) and no follow-ups.
     $booking = array_merge($booking, ['status' => 'cancelled', 'updatedAt' => now()->addMinute()->toIso8601ZuluString()]);

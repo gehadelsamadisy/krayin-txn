@@ -23,6 +23,7 @@ return [
         'final' => true,              // 72h final email
         'lost' => true,               // mark Lost after the last follow-up
         'cancel_notice' => true,      // email the customer when they cancel a booked visit
+        'confirmation' => true,       // email the customer the booked date, time and address
     ],
 
     // SMS engine: texts next to the emails above (Twilio, SMS guard).

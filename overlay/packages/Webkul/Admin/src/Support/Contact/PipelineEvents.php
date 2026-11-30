@@ -39,6 +39,7 @@ final class PipelineEvents
         'message_cancelled' => ['Follow-up cancelled', 'follow_ups'],
         'message_late' => ['Follow-up sent late', 'follow_ups'],
         'cancel_notice_sent' => ['Cancellation message', 'bookings'],
+        'confirmation_sent' => ['Booking confirmation', 'bookings'],
         'booking_received' => ['Booking received', 'bookings'],
         'booking_rescheduled' => ['Booking rescheduled', 'bookings'],
         'booking_cancelled' => ['Booking cancelled', 'bookings'],

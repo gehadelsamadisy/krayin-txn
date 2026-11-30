@@ -89,6 +89,12 @@ final class EmailEngine
      */
     public function bookingChanged(string $event, $activity, $person, $lead, string $summary, bool $isNew = false): void
     {
+        if ($event === 'booked') {
+            PipelineEvents::as('Automation', 'automation', fn () => $this->confirmation($activity, $person, $lead));
+
+            return;
+        }
+
         if ($event !== 'cancelled') {
             return;
         }
@@ -99,6 +105,43 @@ final class EmailEngine
         if (! $isNew && ! app()->bound('txn.customer_notified_by_staff')) {
             PipelineEvents::as('Automation', 'automation', fn () => $this->cancelNotice($activity, $person, $lead));
         }
+    }
+
+    /**
+     * Email engine, "Booking confirmation email": the booked date, time and
+     * address written out (template "confirmed", by service). Cal.com's own
+     * confirmation shows the time in a table that Yelp's relay inbox drops.
+     */
+    private function confirmation($activity, $person, $lead): void
+    {
+        if (! $person || ! Automation::rule('email.confirmation')) {
+            return;
+        }
+
+        $mail = app(\Webkul\Admin\Support\Contact\BookingEmail::class);
+        $start = \Carbon\CarbonImmutable::parse($activity->schedule_from);
+        $when = $start->format('l, M j \a\t g:i A');
+        $name = PipelineEvents::name($person);
+        $to = \Webkul\Admin\Support\Contact\BookingLinkGuard::personEmails($person)[0] ?? null;
+
+        if (! $to) {
+            $result = 'no email address';
+        } elseif (config('txn.guard_email', true) && ! in_array(strtolower($to), array_map('strtolower', (array) config('mail_guard.allowed_recipients', [])), true)) {
+            $result = 'email blocked by the guard';
+        } else {
+            try {
+                $message = $mail->appointmentChange('confirmed', $person, $lead, [
+                    'starts_at' => $start,
+                    'property_address' => (string) ($activity->location ?? ''),
+                ]);
+                $mail->send('confirmed', $to, $message['data'], $person, $lead);
+                $result = "by email ({$to})";
+            } catch (\Throwable $exception) {
+                $result = 'email failed: '.$exception->getMessage();
+            }
+        }
+
+        PipelineEvents::record('confirmation_sent', "Booking confirmation for {$name} ({$when}): {$result}", ['appointment' => $when, 'result' => $result, 'activity_id' => $activity->id], $lead, $person);
     }
 
     /** "Your appointment on … has been canceled. To reschedule, call or text us." */
