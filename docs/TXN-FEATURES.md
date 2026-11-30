@@ -346,6 +346,48 @@ refused with the counts, so no booking loses its worker. Their time off is
 deleted with them. Check: `tests/worker-delete-check.php` (run by
 `scripts/test-on-copy.sh`).
 
+## My work: worker logins (worker portal)
+
+Each worker can get a Krayin login that shows only their own work.
+
+- **Giving a login**: Contacts > Workers > Edit > **Login account** (permission
+  `contacts.workers.login`). Either *Create a login* (email + a password the
+  admin types; the user gets the role **Worker**; nothing is emailed, tell the
+  worker the password) or *link an existing user* (keeps their role; only
+  users not linked to another worker are listed). *Unlink* removes the link;
+  the user account stays in Settings > Users (switch it off or change the
+  password there). Stored as `workers.user_id` (unique, cleared if the user is
+  deleted). Code: `WorkerLoginController`, `contacts/workers/partials/login-account`.
+- **Role "Worker"** (migration `2026_11_30_000200_create_worker_role`, safe to
+  re-run): custom role with only `my_work`, `my_work.visits`,
+  `my_work.visits.update`. No leads, contacts or settings. The sidebar shows
+  only **My work**, and Krayin opens it after login. A user whose role holds
+  nothing but these keys is kept inside My work (`Http\Middleware\WorkerPortalGate`,
+  added to the `web` group in `AppServiceProvider`): the dashboard redirects
+  to My work, every other admin page is 403 (also Krayin pages without a
+  permission, such as searches), and the header has no search / quick create.
+- **My work** (`/admin/my-work`, `Portal\MyWorkController`, `Support\Portal\WorkerPortal`,
+  views `portal/my-work/*`, made for phones):
+  - *Day*: visits in time order with time, customer, tap-to-call phone,
+    address with **Open in Maps** (Google Maps search), service (lead's
+    Service Category), customer request and booking answers, status
+    (upcoming / now / not marked done / done / cancelled), **Mark done**.
+  - *Week*: Monday to Sunday list. *Route*: the day's route on the map
+    (`WorkerRouteService`, same as Workers Routes).
+  - *Visit*: all of the above plus **notes from the visit**.
+  - Only activities assigned to the logged-in user's worker (`activity_workers`
+    or `activities.worker_id`); any other id is 403. A login with no linked
+    worker sees "Your login isn't linked to a worker yet".
+- **Mark done / notes** write the activity row directly: `is_done`, and in
+  `additional.txn` `done_at`, `done_by` (user id), `done_by_name`, and
+  `worker_notes` `[{at, by, user_id, text}]`. No `activity.update.*` event,
+  so Krayin workflows never email participants. Logged in the event log
+  (`visit_done`, `visit_reopened`, `visit_note`). Cancelled visits can't be
+  changed. The Cal.com sync keeps `additional.txn` when it updates a booking.
+- Photos are not supported yet.
+
+Check: `tests/worker-portal-check.php`. After deploying, run the migrations.
+
 ## Worker appointments and demo data
 
 Activities have a `worker_id`, `latitude` and `longitude` (migration

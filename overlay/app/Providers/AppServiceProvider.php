@@ -71,6 +71,9 @@ class AppServiceProvider extends ServiceProvider
             ->middleware('api')
             ->name('txn.lead_arrived');
 
+        // My work: workers land on their portal and stay in it (WorkerPortalGate).
+        $this->app['router']->pushMiddlewareToGroup('web', \Webkul\Admin\Http\Middleware\WorkerPortalGate::class);
+
         Mail::extend('graph', fn () => new GraphTransport(
             config('graph_mail.tenant_id'),
             config('graph_mail.client_id'),

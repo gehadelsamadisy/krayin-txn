@@ -60,6 +60,14 @@ return [
         'route' => 'admin.leads.ai_reviews',
         'sort' => 2.5,
         'icon-class' => 'icon-note',
+    ], [
+        // TXN: the worker portal (MyWorkController; permission my_work). For a
+        // worker it is the only item, so Krayin opens it after login.
+        'key' => 'my_work',
+        'name' => 'My work',
+        'route' => 'admin.my_work.index',
+        'sort' => 2.6,
+        'icon-class' => 'icon-calendar',
     ],
 
     /**

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Webkul\Activity\Models\ActivityProxy;
+use Webkul\User\Models\UserProxy;
 
 class Worker extends Model
 {
@@ -80,5 +81,32 @@ class Worker extends Model
                         ->whereNull('activities.schedule_to')
                         ->orWhereColumn('activities.schedule_to', '<=', 'activities.schedule_from'))
                     ->where('activities.schedule_from', '>=', $fromValue)));
+    }
+
+    /** The worker's Krayin login (My work portal), if any. */
+    public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(UserProxy::modelClass(), 'user_id');
+    }
+
+    /** The worker a Krayin user (model or id) logs in as, or null. */
+    public static function forUser($user): ?self
+    {
+        $id = is_object($user) ? $user->id : $user;
+
+        return $id ? static::query()->where('user_id', $id)->first() : null;
+    }
+
+    /** Every activity the worker is assigned to (pivot, or the older worker_id column). */
+    public function assignedActivities(): Builder
+    {
+        return ActivityProxy::modelClass()::query()
+            ->where(fn ($query) => $query
+                ->where('activities.worker_id', $this->id)
+                ->orWhereExists(fn ($pivot) => $pivot
+                    ->select(DB::raw(1))
+                    ->from('activity_workers')
+                    ->whereColumn('activity_workers.activity_id', 'activities.id')
+                    ->where('activity_workers.worker_id', $this->id)));
     }
 }

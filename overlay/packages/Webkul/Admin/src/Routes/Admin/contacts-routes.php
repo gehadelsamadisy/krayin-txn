@@ -140,3 +140,6 @@ Route::prefix('contacts')->group(function () {
         Route::post('{activity}/cancel', 'cancel')->whereNumber('activity')->name('admin.appointments.cancel');
     });
 });
+
+// TXN: My work (worker portal) + worker login accounts.
+require __DIR__.'/portal-routes.php';

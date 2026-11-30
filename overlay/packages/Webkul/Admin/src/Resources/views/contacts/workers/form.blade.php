@@ -269,6 +269,8 @@
             ])
         </form>
 
+        @includeWhen($worker && bouncer()->hasPermission('contacts.workers.login'), 'admin::contacts.workers.partials.login-account')
+
         {{-- Delete: only a worker who was never used (WorkerController::destroy checks again). --}}
         @if ($worker && bouncer()->hasPermission('contacts.workers.delete'))
             @php

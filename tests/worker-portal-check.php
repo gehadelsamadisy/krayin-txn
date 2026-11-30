@@ -1,0 +1,254 @@
+<?php
+
+/*
+ * My work check (worker portal): a worker logs in and sees only their own
+ * visits; another worker's visit and the rest of Krayin are closed; mark
+ * done and notes work without any activity event (no workflow email); the
+ * admin links, creates and unlinks worker logins; the Worker role migration
+ * can run twice.
+ *
+ * Run inside the Krayin container, after the migrations:
+ *   php tests/worker-portal-check.php
+ *
+ * One database transaction, rolled back at the end. Outgoing HTTP is faked
+ * and mail is faked, so nothing is sent. Test data lives in March 2031.
+ * Exit code = number of failed checks.
+ */
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Webkul\Admin\Models\Worker;
+use Webkul\Admin\Support\Portal\WorkerPortal;
+use Webkul\Contact\Repositories\PersonRepository;
+
+require __DIR__.'/../vendor/autoload.php';
+
+$app = require __DIR__.'/../bootstrap/app.php';
+$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+$kernel->bootstrap();
+$app->instance('request', Request::create('/admin'));
+config(['mail.default' => 'array', 'queue.default' => 'sync', 'cache.default' => 'array']);
+Http::fake();
+Mail::fake();
+
+$pass = new class { public function handle($request, $next) { return $next($request); } };
+foreach ([
+    Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+    Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+    App\Http\Middleware\VerifyCsrfToken::class,
+] as $class) {
+    $app->instance($class, $pass);
+}
+
+$call = function (string $method, string $uri, array $params = []) use ($kernel) {
+    $request = Request::create($uri, $method, $params);
+    app()->instance('request', $request);
+
+    return $kernel->handle($request);
+};
+
+$results = [];
+$check = function (string $name, bool $ok, string $detail = '') use (&$results) {
+    $results[] = compact('name', 'ok', 'detail');
+};
+
+// Krayin renders its HTML error pages with HTTP 200, so also look at the title.
+$isError = fn ($response, int $code) => $response->getStatusCode() === $code
+    || (bool) preg_match("/<title>\s*{$code}\b/", (string) $response->getContent());
+$body = fn ($response) => (string) $response->getContent();
+$as = fn ($user) => auth()->guard('user')->setUser($user);
+$additional = fn (int $id) => json_decode((string) DB::table('activities')->where('id', $id)->value('additional'), true) ?: [];
+
+DB::beginTransaction();
+
+try {
+    $check('workers.user_id column exists (migration ran)', Schema::hasColumn('workers', 'user_id'));
+
+    // Role migration: twice, still one role with the portal keys.
+    $roleMigration = require __DIR__.'/../packages/Webkul/Admin/src/Database/Migrations/2026_11_30_000200_create_worker_role.php';
+    $roleMigration->up();
+    $roleMigration->up();
+    $roles = DB::table('roles')->where('name', WorkerPortal::ROLE_NAME)->get();
+    $rolePermissions = json_decode((string) ($roles->first()->permissions ?? '[]'), true) ?: [];
+    $check('Role migration twice -> exactly one "Worker" role', $roles->count() === 1, $roles->count().' roles');
+    $check('Worker role holds the My work keys, nothing else by default', ! array_diff(WorkerPortal::PERMISSIONS, $rolePermissions) && ! array_filter($rolePermissions, fn ($key) => ! str_starts_with($key, 'my_work')), json_encode($rolePermissions));
+    $check('WorkerPortal::roleId() finds the same role', WorkerPortal::roleId() === (int) $roles->first()->id);
+
+    $adminId = DB::table('users')->join('roles', 'roles.id', '=', 'users.role_id')
+        ->where('roles.permission_type', 'all')->where('users.status', 1)->value('users.id');
+    $admin = Webkul\User\Models\User::find($adminId);
+    $as($admin);
+
+    $make = fn (string $name) => Worker::query()->create([
+        'name' => $name, 'is_active' => true, 'start_address' => '1 Check St, Houston, TX',
+        'home_latitude' => 29.76, 'home_longitude' => -95.37, 'priority' => 9,
+    ]);
+    $workerA = $make('Portal Check Alice');
+    $workerB = $make('Portal Check Bob');
+
+    $personA = app(PersonRepository::class)->create([
+        'entity_type' => 'persons', 'name' => 'Portal Customer One',
+        'emails' => [['label' => 'work', 'value' => 'portal.one@txn-check.example']],
+        'contact_numbers' => [['label' => 'work', 'value' => '(713) 555-0111']],
+        'user_id' => $adminId,
+    ]);
+    $personB = app(PersonRepository::class)->create([
+        'entity_type' => 'persons', 'name' => 'Portal Customer Two',
+        'emails' => [['label' => 'work', 'value' => 'portal.two@txn-check.example']],
+        'contact_numbers' => [['label' => 'work', 'value' => '(713) 555-0222']],
+        'user_id' => $adminId,
+    ]);
+
+    $visit = function (Worker $worker, $person, string $from, string $to, string $title = 'Home visit', bool $done = false) use ($adminId) {
+        $id = DB::table('activities')->insertGetId([
+            'title' => $title.' - '.$person->name, 'type' => 'meeting', 'is_done' => $done ? 1 : 0, 'user_id' => $adminId,
+            'location' => '2 Portal Ave, Houston, TX 77002', 'latitude' => 29.75, 'longitude' => -95.36,
+            'comment' => "Booked on Cal.com by {$person->name}\nStatus: accepted\nGate code: 1234",
+            'additional' => json_encode(['calcom' => ['uid' => 'portal-check-'.uniqid()]]),
+            'schedule_from' => $from, 'schedule_to' => $to, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('activity_workers')->insert(['activity_id' => $id, 'worker_id' => $worker->id]);
+        DB::table('person_activities')->insert(['activity_id' => $id, 'person_id' => $person->id]);
+
+        return $id;
+    };
+    $day = '2031-03-04';
+    $visitA = $visit($workerA, $personA, "{$day} 09:00:00", "{$day} 10:00:00");
+    $visitB = $visit($workerB, $personB, "{$day} 11:00:00", "{$day} 12:00:00");
+    $cancelledA = $visit($workerA, $personA, "{$day} 13:00:00", "{$day} 14:00:00", 'Cancelled: Home visit', true);
+
+    // ---- Login account card (admin) ----
+    $edit = $call('GET', route('admin.contacts.workers.edit', $workerA->id, false));
+    $check('Worker edit page shows the Login account card with "No login"', $edit->getStatusCode() === 200 && str_contains($body($edit), 'Login account') && str_contains($body($edit), 'No login'), 'HTTP '.$edit->getStatusCode());
+
+    $email = 'portal.worker@txn-check.example';
+    $call('POST', route('admin.contacts.workers.login.create', $workerA->id, false), ['login_email' => $email, 'login_password' => 'short']);
+    $check('Create login with a short password -> refused', DB::table('users')->where('email', $email)->doesntExist());
+
+    $call('POST', route('admin.contacts.workers.login.create', $workerA->id, false), ['login_email' => $admin->email, 'login_password' => 'long-enough-1']);
+    $check('Create login with an email already used by a user -> refused', $workerA->fresh()->user_id === null);
+
+    $response = $call('POST', route('admin.contacts.workers.login.create', $workerA->id, false), ['login_email' => $email, 'login_password' => 'long-enough-1']);
+    $workerUser = Webkul\User\Models\User::query()->where('email', $email)->first();
+    $check('Create login -> user with role Worker, linked to the worker', $response->isRedirect() && $workerUser && (int) $workerUser->role_id === WorkerPortal::roleId() && (int) $workerA->fresh()->user_id === $workerUser->id);
+    $check('Worker::forUser() finds the worker', Worker::forUser($workerUser)?->id === $workerA->id);
+    $check('The new user is "portal-only"', $workerUser && WorkerPortal::isPortalOnly($workerUser));
+    $check('Admin is not "portal-only"', ! WorkerPortal::isPortalOnly($admin));
+
+    $call('POST', route('admin.contacts.workers.login.link', $workerB->id, false), ['user_id' => $workerUser->id]);
+    $check('Link the same user to a second worker -> refused', $workerB->fresh()->user_id === null);
+
+    $call('DELETE', route('admin.contacts.workers.login.unlink', $workerA->id, false));
+    $check('Unlink -> worker has no login, user account kept', $workerA->fresh()->user_id === null && Webkul\User\Models\User::query()->whereKey($workerUser->id)->exists());
+
+    $call('POST', route('admin.contacts.workers.login.link', $workerA->id, false), ['user_id' => $workerUser->id]);
+    $check('Link an existing user -> linked', (int) $workerA->fresh()->user_id === $workerUser->id);
+
+    $adminPortal = $call('GET', route('admin.my_work.index', [], false));
+    $check('Admin without a worker: My work says "not linked"', $adminPortal->getStatusCode() === 200 && str_contains($body($adminPortal), 'linked to a worker yet'));
+
+    // ---- The worker's portal ----
+    $workerUser = $workerUser->fresh();
+    $as($workerUser);
+    $fired = 0;
+    Event::listen('activity.update.*', function () use (&$fired) { $fired++; });
+
+    $dayPage = $call('GET', route('admin.my_work.index', ['date' => $day], false));
+    $check('Day page opens', $dayPage->getStatusCode() === 200 && str_contains($body($dayPage), 'My work'), 'HTTP '.$dayPage->getStatusCode());
+    $check('... shows the own visit with phone, Maps link and notes', str_contains($body($dayPage), 'Portal Customer One') && str_contains($body($dayPage), 'tel:7135550111') && str_contains($body($dayPage), 'google.com/maps/search') && str_contains($body($dayPage), 'Gate code: 1234'));
+    $check('... not the other worker\'s customer', ! str_contains($body($dayPage), '555-0222') && ! str_contains($body($dayPage), 'Portal Customer Two'));
+    $check('... the cancelled visit shows as Cancelled', str_contains($body($dayPage), 'Cancelled'));
+
+    $week = $call('GET', route('admin.my_work.week', ['date' => $day], false));
+    $check('Week page opens with the visit', $week->getStatusCode() === 200 && str_contains($body($week), 'Portal Customer One'), 'HTTP '.$week->getStatusCode());
+
+    $routePage = $call('GET', route('admin.my_work.route', ['date' => $day], false));
+    $check('Route page opens with the stop', $routePage->getStatusCode() === 200 && str_contains($body($routePage), 'Portal Customer One') && str_contains($body($routePage), 'mw-map'), 'HTTP '.$routePage->getStatusCode());
+
+    $own = $call('GET', route('admin.my_work.visits.show', $visitA, false));
+    $check('Own visit details open', $own->getStatusCode() === 200 && str_contains($body($own), '(713) 555-0111') && str_contains($body($own), 'Mark done'), 'HTTP '.$own->getStatusCode());
+
+    $other = $call('GET', route('admin.my_work.visits.show', $visitB, false));
+    $check('Another worker\'s visit -> 403', $isError($other, 403) && ! str_contains($body($other), '555-0222'), 'HTTP '.$other->getStatusCode());
+
+    $leads = $call('GET', '/admin/leads');
+    $check('Leads -> blocked', $isError($leads, 401) || $isError($leads, 403), 'HTTP '.$leads->getStatusCode());
+
+    $search = $call('GET', '/admin/contacts/persons/search', ['query' => 'Portal']);
+    $check('Person search (no ACL key in Krayin) -> 403 for a worker', $isError($search, 403) && ! str_contains($body($search), 'Portal Customer Two'), 'HTTP '.$search->getStatusCode());
+
+    $dashboard = $call('GET', '/admin/dashboard');
+    $check('Dashboard -> redirected to My work', $dashboard->isRedirect() && str_contains((string) $dashboard->headers->get('Location'), '/my-work'), 'HTTP '.$dashboard->getStatusCode());
+
+    // Sidebar = top-level menu.php items the user has permission for (Krayin filters by key).
+    $menu = collect(config('menu.admin'))->filter(fn ($item) => ! str_contains($item['key'], '.') && bouncer()->hasPermission($item['key']))->pluck('key')->values()->all();
+    $check('Sidebar for a worker: only My work', $menu === ['my_work'], json_encode($menu));
+
+    // Mark done / undo / notes.
+    $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 1]);
+    $data = $additional($visitA);
+    $check('Mark done -> is_done = 1, done_by / done_at stored', (int) DB::table('activities')->where('id', $visitA)->value('is_done') === 1 && (int) data_get($data, 'txn.done_by') === $workerUser->id && filled(data_get($data, 'txn.done_at')));
+    $check('... Cal.com data kept', filled(data_get($data, 'calcom.uid')));
+
+    $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 0]);
+    $check('Undo -> is_done = 0', (int) DB::table('activities')->where('id', $visitA)->value('is_done') === 0);
+    $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 1]);
+
+    $call('POST', route('admin.my_work.visits.done', $visitB, false), ['done' => 1]);
+    $check('Mark another worker\'s visit done -> refused', (int) DB::table('activities')->where('id', $visitB)->value('is_done') === 0);
+
+    $title = DB::table('activities')->where('id', $cancelledA)->value('title');
+    $call('POST', route('admin.my_work.visits.done', $cancelledA, false), ['done' => 0]);
+    $check('Cancelled visit cannot be reopened', (int) DB::table('activities')->where('id', $cancelledA)->value('is_done') === 1 && DB::table('activities')->where('id', $cancelledA)->value('title') === $title);
+
+    $call('POST', route('admin.my_work.visits.notes', $visitA, false), ['note' => 'Roof measured, 2 skylights.']);
+    $notes = data_get($additional($visitA), 'txn.worker_notes', []);
+    $check('Add note -> stored with time and name', count($notes) === 1 && $notes[0]['text'] === 'Roof measured, 2 skylights.' && $notes[0]['by'] === $workerA->name && filled($notes[0]['at']));
+    $call('POST', route('admin.my_work.visits.notes', $visitB, false), ['note' => 'Should not land']);
+    $check('Note on another worker\'s visit -> refused', data_get($additional($visitB), 'txn.worker_notes') === null);
+
+    $shown = $call('GET', route('admin.my_work.visits.show', $visitA, false));
+    $check('Visit page shows the note and "Done"', str_contains($body($shown), 'Roof measured, 2 skylights.') && str_contains($body($shown), 'Undo'));
+
+    $check('No activity.update.* event fired (so no workflow email)', $fired === 0, "{$fired} fired");
+    try {
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+        $mailOk = true;
+    } catch (Throwable) {
+        $mailOk = false;
+    }
+    $check('No email sent or queued', $mailOk);
+
+    if (Schema::hasTable('txn_events')) {
+        $check('Event log has "visit_done" and "visit_note"', DB::table('txn_events')->where('event', 'visit_done')->where('person_id', $personA->id)->exists()
+            && DB::table('txn_events')->where('event', 'visit_note')->where('person_id', $personA->id)->exists());
+    }
+
+    // A login whose worker link is removed.
+    $as($admin);
+    $call('DELETE', route('admin.contacts.workers.login.unlink', $workerA->id, false));
+    $as($workerUser->fresh());
+    $unlinked = $call('GET', route('admin.my_work.index', [], false));
+    $check('Unlinked login -> friendly "ask the office" page', $unlinked->getStatusCode() === 200 && str_contains($body($unlinked), 'linked to a worker yet'));
+    $unlinkedVisit = $call('GET', route('admin.my_work.visits.show', $visitA, false));
+    $check('Unlinked login cannot open the old visit', ! str_contains($body($unlinkedVisit), '(713) 555-0111'));
+} catch (Throwable $exception) {
+    $check('Check script crashed', false, get_class($exception).': '.$exception->getMessage().' @ '.basename($exception->getFile()).':'.$exception->getLine());
+} finally {
+    DB::rollBack();
+}
+
+$failed = 0;
+echo "\n== My work (worker portal)\n";
+foreach ($results as $result) {
+    $failed += $result['ok'] ? 0 : 1;
+    echo ($result['ok'] ? '  PASS  ' : '  FAIL  ').$result['name'].($result['detail'] !== '' && ! $result['ok'] ? "  [{$result['detail']}]" : '')."\n";
+}
+echo "\n".count($results).' checks, '.(count($results) - $failed)." passed, {$failed} failed. Database rolled back.\n";
+
+exit(min($failed, 255));

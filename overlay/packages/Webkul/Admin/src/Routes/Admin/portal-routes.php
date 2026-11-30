@@ -1,0 +1,34 @@
+<?php
+
+/*
+ * TXN: My work (the worker portal) and the worker login card on
+ * Contacts > Workers > Edit. Loaded from contacts-routes.php, so it is inside
+ * Krayin's admin group (admin path, logged-in user, ACL by route name: acl.php
+ * keys my_work*, contacts.workers.login).
+ */
+
+use Illuminate\Support\Facades\Route;
+use Webkul\Admin\Http\Controllers\Contact\WorkerLoginController;
+use Webkul\Admin\Http\Controllers\Portal\MyWorkController;
+
+Route::controller(MyWorkController::class)->prefix('my-work')->group(function () {
+    Route::get('', 'index')->name('admin.my_work.index');
+
+    Route::get('week', 'week')->name('admin.my_work.week');
+
+    Route::get('route', 'route')->name('admin.my_work.route');
+
+    Route::get('visits/{id}', 'show')->whereNumber('id')->name('admin.my_work.visits.show');
+
+    Route::post('visits/{id}/done', 'done')->whereNumber('id')->name('admin.my_work.visits.done');
+
+    Route::post('visits/{id}/notes', 'addNote')->whereNumber('id')->name('admin.my_work.visits.notes');
+});
+
+Route::controller(WorkerLoginController::class)->prefix('contacts/workers/{worker}/login')->group(function () {
+    Route::post('link', 'link')->name('admin.contacts.workers.login.link');
+
+    Route::post('create', 'create')->name('admin.contacts.workers.login.create');
+
+    Route::delete('', 'unlink')->name('admin.contacts.workers.login.unlink');
+});
