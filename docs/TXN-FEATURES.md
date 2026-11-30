@@ -620,7 +620,7 @@ controller `Settings\TxnSettingsController`, migration
 | Services | service list (keywords → category → flow; first match wins), each service's confirmation line, the line for other services |
 | Service area & scheduling | area centre (address looked up once, or lat/lon) and radius, out-of-area message (shown on out-of-area leads with a Copy button), slot times, times to offer, days ahead, minimum notice, visit length, most times per day, max extra drive, time zone (a change needs a ticked box: stored appointments keep their clock times); "Ranking & routes (advanced)": road times on/off, most points per road-times request, "near a job" minutes, extra drive counted as equal, road distance factor, average speed, routing server (OSRM), traffic factor outside rush hours, weekday rush hours (from / to / factor rows), drive back to start, days to reuse road routes. Company hours and holidays: Workers > Company schedule |
 | Follow-ups | reminder / final / Lost hours (must go up), hours before an offered time, Lost reason |
-| Emails | every part of the booking-link, reminder (with / without times) and final emails: per email subject, intro, closing; shared header, greeting, button label, plain-text link line, "button doesn't work" line, signature. Placeholders `{first_name}` `{service}` `{rep_name}` `{company}` `{rep_cell}` `{office_phone}` `{call}` `{timezone}`; `**bold**`; empty part = left out; live preview. Text message (SMS) sent with the booking link: one line, placeholders `{first_name}` `{signature}` `{company}` `{rep_name}` `{rep_cell}` `{service}` `{link}` (`{link}` required), preview with character and SMS-part count |
+| Emails | every part of the booking-link, reminder (with / without times), final, cancellation and reschedule emails, and service-specific wording (below): per email subject, intro, closing; shared header, greeting, button label, plain-text link line, "button doesn't work" line, signature. Placeholders `{first_name}` `{service}` `{rep_name}` `{company}` `{rep_cell}` `{office_phone}` `{call}` `{timezone}`; `**bold**`; empty part = left out; live preview. Text message (SMS) sent with the booking link: one line, placeholders `{first_name}` `{signature}` `{company}` `{rep_name}` `{rep_cell}` `{service}` `{link}` (`{link}` required), preview with character and SMS-part count |
 
 How it works: a saved value is stored in `txn_settings` under its config path
 (e.g. `slot_finder.slot_times`) and put over the config at start-up and before
@@ -632,6 +632,46 @@ not stored; a stored value that fails the checks is ignored. Every field has
 Permissions: `settings.txn.<screen>` (view) and `.edit` (save). APP_KEY and
 Krayin's own database and Redis stay in `.env` on purpose (needed to start). Keys
 and logins are on the Connections screen, the guards on Safety. The time zone name customers and staff read ("Central Time": emails, follow-ups, booking-link form) and the centre name in the area check ("... mi from Houston, TX") follow these settings (`TxnSettings::timezoneLabel()`, `areaCentreName()`).
+
+#### Service-specific wording (Emails screen)
+
+Each service category (the lead's `txn_service_category`, names as on
+Settings > Services) can have its own wording for any customer message;
+everything not customized uses the default wording.
+
+- **Messages:** emails `link`, `reminder`, `final`, `cancelled`, `rescheduled`
+  (new: "your appointment was moved", subject / text / closing); texts
+  `booking_link`, `reminder`, `final`, `cancelled`, `rescheduled`; AI replies
+  `confirmed`, `new_times`, `ask_details`.
+- **Screen:** Emails > "Service-specific wording" (folded). Pick a service
+  (tabs, with a count of customized messages), then per message "Uses
+  default" + **Customize** (fields prefilled with the default) or **Back to
+  default**. Editing a service email shows it in the live preview. "Reset all
+  emails" also resets this section.
+- **Resolution, part by part:** the service's text when set, else the
+  default. A part left equal to the default is not stored, so it keeps
+  following the default. Entries for a service no longer on the list are
+  kept but never used.
+- **Storage:** `lead_messages.by_service`, `sms.by_service`,
+  `automation.ai.by_service` in `txn_settings` (field type `by_service`):
+  `{category: {kind: {part: text}}}` for email, `{category: {kind: text}}`
+  for texts and AI. Unknown kinds/parts dropped; each text is checked like
+  its default (length, one line, placeholders, `{link}` / `{time}` / ...
+  where required).
+- **Defaults** (config): Roof replacement link / reminder / final email and
+  booking-link / reminder / final text ask for the property address and any
+  roofing, insurance or inspection report (ROOFR / EagleView; requirements
+  A4-A6). Cancellation and reschedule wording from requirements §9.2/9.3.
+  New placeholders `{appointment_date}` `{appointment_time}`
+  `{property_address}` (`{appointment}` still works).
+- **Code:** `Support\Contact\ServiceTemplates::email($kind, $category)`
+  (part => raw template), `::sms($kind, $category)`, `::ai($kind, $category)`.
+  `BookingEmail::texts()` / `smsText()` and `ReplyBookingEngine` use them by
+  the lead's category. `BookingEmail::appointmentChange('cancelled'|'rescheduled',
+  $person, $lead, ['starts_at' => ..., 'property_address' => ...])` returns
+  `subject`, `html`, `text`, `sms` and `data` (for `BookingEmail::send()`);
+  it sends nothing.
+- Check: `php tests/service-templates-check.php`.
 
 ### Lead stages and worker emails
 

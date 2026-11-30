@@ -33,7 +33,7 @@ final class TxnSettings
         'services' => ['Services', 'Which service a lead asks for, how it is handled, and the line each service adds to the booking confirmation.'],
         'area' => ['Service area & scheduling', 'Service area, out-of-area message and the times offered to customers.'],
         'follow-ups' => ['Follow-ups', 'When reminders go out and when an unanswered lead is marked Lost.'],
-        'emails' => ['Emails', 'The booking-link, reminder and final emails, part by part.'],
+        'emails' => ['Emails', 'The customer emails and texts, part by part, and any wording specific to one service.'],
         'connections' => ['Connections', 'API keys, tokens and logins for Cal.com, Twilio, email sending, Geocodio and the lead database.'],
         'safety' => ['Safety', 'Whether emails, texts and booking links can reach customers, or only the test addresses.'],
         'automation' => ['Automation', 'Engines that send booking links, texts and staff alerts on their own, and the Cal.com webhook. Everything is off until you turn it on; the Safety guards still apply.'],
@@ -166,7 +166,10 @@ final class TxnSettings
         'office_phone' => 'Office phone',
         'call' => '"call or text us at <rep cell>" ("give us a call" without a cell)',
         'timezone' => 'e.g. "Central Time"',
-        'appointment' => 'The visit that was canceled, e.g. "Tuesday, Mar 2 at 9:00 AM" (cancellation email)',
+        'appointment' => 'The visit, e.g. "Tuesday, Mar 2 at 9:00 AM" (cancellation and reschedule emails)',
+        'appointment_date' => 'The visit date, e.g. "Tuesday, Mar 2" (cancellation and reschedule emails)',
+        'appointment_time' => 'The visit time, e.g. "9:00 AM" (cancellation and reschedule emails)',
+        'property_address' => 'The visit address (reschedule email)',
     ];
 
     /** Placeholders allowed in the customer text messages (BookingEmail::smsVars). */
@@ -178,7 +181,10 @@ final class TxnSettings
         'rep_cell' => 'Rep cell',
         'service' => 'The service, e.g. "gutter"',
         'link' => 'The booking link (required in the link and reminder texts)',
-        'appointment' => 'The canceled visit (cancellation text)',
+        'appointment' => 'The visit, e.g. "Tuesday, Mar 2 at 9:00 AM" (cancellation and reschedule texts)',
+        'appointment_date' => 'The visit date, e.g. "Tuesday, Mar 2"',
+        'appointment_time' => 'The visit time, e.g. "9:00 AM"',
+        'property_address' => 'The visit address (reschedule text)',
     ];
 
     /** Email templates: group => [title, part => [label, one line?, required?]]. */
@@ -206,9 +212,14 @@ final class TxnSettings
             'subject' => ['Subject', true, true],
             'intro' => ['Text', false, true],
         ]],
-        'cancelled' => ['Cancellation email (customer canceled)', [
+        'cancelled' => ['Cancellation email (visit canceled)', [
             'subject' => ['Subject', true, true],
             'intro' => ['Text', false, true],
+        ]],
+        'rescheduled' => ['Reschedule email (appointment moved)', [
+            'subject' => ['Subject', true, true],
+            'intro' => ['Text', false, true],
+            'closing' => ['Closing', false, false],
         ]],
     ];
 
@@ -247,6 +258,11 @@ final class TxnSettings
             'sms.templates.reminder' => ['emails', 'template', 'Text message: reminder', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS, 'must_have' => ['link']]],
             'sms.templates.final' => ['emails', 'template', 'Text message: final (72h)', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
             'sms.templates.cancelled' => ['emails', 'template', 'Text message: cancellation', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
+            'sms.templates.rescheduled' => ['emails', 'template', 'Text message: appointment moved', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
+            // Service-specific wording (ServiceTemplates): {category: {kind: ...}}, each text checked like its default.
+            'lead_messages.by_service' => ['emails', 'by_service', 'Service-specific emails', ['channel' => 'email']],
+            'sms.by_service' => ['emails', 'by_service', 'Service-specific texts', ['channel' => 'sms']],
+            'automation.ai.by_service' => ['emails', 'by_service', 'Service-specific AI replies', ['channel' => 'ai']],
 
             'lead_triage.services' => ['services', 'services', 'Services', []],
             'lead_messages.service_lines' => ['services', 'lines', 'Service lines', []],
@@ -896,6 +912,10 @@ final class TxnSettings
                 }
                 break;
 
+            case 'by_service':
+                [$errors, $value] = self::checkByService($options['channel'], $value);
+                break;
+
             case 'area':
                 $value = is_array($value) ? $value : [];
                 $lat = $value['center_lat'] ?? null;
@@ -998,6 +1018,82 @@ final class TxnSettings
         }
 
         return [$errors, $value];
+    }
+
+    /**
+     * Service-specific wording (ServiceTemplates): {category: {kind: text}}
+     * for sms/ai, {category: {kind: {part: text}}} for email. Unknown kinds
+     * and parts are dropped, empty texts dropped (= the default applies),
+     * and each text is checked like its default template (length, one line,
+     * placeholders, required placeholders such as {link}).
+     *
+     * @return array{0: list<string>, 1: array}
+     */
+    private static function checkByService(string $channel, mixed $value): array
+    {
+        $errors = [];
+        $clean = [];
+        $fields = self::fields();
+        $kinds = ['email' => ServiceTemplates::EMAIL_KINDS, 'sms' => ServiceTemplates::SMS_KINDS, 'ai' => ServiceTemplates::AI_KINDS][$channel] ?? [];
+
+        foreach (is_array($value) ? $value : [] as $category => $byKind) {
+            $category = trim((string) $category);
+
+            if ($category === '' || ! is_array($byKind)) {
+                continue;
+            }
+
+            if (mb_strlen($category) > 60) {
+                $errors[] = 'Service-specific wording: the service name "'.mb_substr($category, 0, 60).'..." is too long.';
+
+                continue;
+            }
+
+            foreach ($byKind as $kind => $texts) {
+                if (! in_array($kind, $kinds, true)) {
+                    continue; // unknown kind: dropped
+                }
+
+                // Email: part => text; text message / AI: the text itself.
+                $items = $channel === 'email'
+                    ? array_intersect_key(is_array($texts) ? $texts : [], self::EMAIL_PARTS[$kind][1])
+                    : ['' => $texts];
+
+                foreach ($items as $part => $text) {
+                    if (! is_scalar($text) || trim((string) $text) === '') {
+                        continue;
+                    }
+
+                    $key = match ($channel) {
+                        'email' => "lead_messages.templates.{$kind}.{$part}",
+                        'sms' => "sms.templates.{$kind}",
+                        default => "automation.ai.templates.{$kind}",
+                    };
+
+                    if (! isset($fields[$key])) {
+                        continue;
+                    }
+
+                    [$partErrors, $text] = self::check($key, $text);
+
+                    foreach ($partErrors as $error) {
+                        $errors[] = "{$category} wording, {$error}";
+                    }
+
+                    if ($channel === 'email') {
+                        $clean[$category][$kind][$part] = $text;
+                    } else {
+                        $clean[$category][$kind] = $text;
+                    }
+                }
+            }
+        }
+
+        if (count($clean) > 50) {
+            $errors[] = 'Service-specific wording: at most 50 services.';
+        }
+
+        return [$errors, $clean];
     }
 
     /** A value in a few words, for the change log. */

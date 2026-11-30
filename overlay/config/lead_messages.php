@@ -18,9 +18,9 @@ return [
     // requirements' wording; the others are placeholders until Moe sends his.
     'service_lines' => [
         'Gutter' => "We'll look at your gutters and downspouts and walk you through the options.",
-        'Roof replacement' => 'Please make sure someone is home so our team can access the roof.',
-        'New roof installation' => 'Please make sure someone is home so our team can access the roof.',
-        'Roof repair' => 'Please make sure someone is home so our team can access the roof.',
+        'Roof replacement' => 'Please make sure someone is home so we can access the roof.',
+        'New roof installation' => 'Please make sure someone is home so we can access the roof.',
+        'Roof repair' => 'Please make sure someone is home so we can access the roof.',
         'Siding' => "We'll take measurements so we can put your quote together.",
         'Fascia' => "We'll check the fascia and trim and go over what's needed.",
         'default' => "We'll take a look and go over your options with you.",
@@ -28,7 +28,9 @@ return [
 
     // The booking-link emails (Support\Contact\BookingEmail), part by part.
     // Placeholders: {first_name} {service} {rep_name} {company} {rep_cell}
-    // {office_phone} {call} {timezone}. **text** = bold. An empty part is
+    // {office_phone} {call} {timezone}; for a cancelled / moved visit also
+    // {appointment} {appointment_date} {appointment_time} {property_address}
+    // (TxnSettings::PLACEHOLDERS). **text** = bold. An empty part is
     // left out. In the signature, a line whose placeholders are all empty is
     // left out (no "Cell:" without a cell number).
     'templates' => [
@@ -59,10 +61,40 @@ return [
             'subject' => 'Checking in about your estimate | {company}',
             'intro' => "This is {rep_name} with {company}, checking in one last time about your {service} request. If you still need help, just {call} and we'll get your **free, no-obligation estimate** scheduled.",
         ],
-        // The customer cancelled a booked visit (Email engine, "Cancellation message"). No follow-ups after it.
+        // The visit was cancelled (Email engine, "Cancellation message"; BookingEmail::appointmentChange). No follow-ups after it.
         'cancelled' => [
             'subject' => 'Your estimate appointment was canceled | {company}',
-            'intro' => "Your appointment on {appointment} has been canceled. If you'd like to reschedule your **free, no-obligation estimate**, just {call} and we'll find a time that works for you.",
+            'intro' => "Your appointment on {appointment_date} at {appointment_time} has been canceled. If you'd like to reschedule your **free, no-obligation estimate**, just reply to this email or {call} and we'll find a time that works for you.",
+        ],
+        // The visit was moved to a new time (BookingEmail::appointmentChange).
+        'rescheduled' => [
+            'subject' => 'Your estimate appointment was moved | {company}',
+            'intro' => 'Your appointment with {company} has been moved to **{appointment_date} at {appointment_time}** at {property_address}.',
+            'closing' => 'If anything changes, just reply to this email or {call}.',
+        ],
+    ],
+
+    // Service-specific wording (Support\Contact\ServiceTemplates), changed in
+    // Settings > TXN Settings > Emails > "Service-specific wording":
+    // {service category: {email kind: {part: text}}}. A part not given here
+    // uses the template above. Kinds: link, reminder, final, cancelled,
+    // rescheduled. Roof replacement (requirements A4-A6 and follow-ups): the
+    // property address and any report come first (ROOFR / EagleView).
+    'by_service' => [
+        'Roof replacement' => [
+            'link' => [
+                'subject' => 'Your roof replacement inspection | {company}',
+                'intro' => "This is {rep_name} with {company}. Thank you for reaching out about your roof replacement project. We use the property address to pull the ROOFR or EagleView report for your home and verify the roof measurements, size and layout. If you already have a roofing, insurance or inspection report, just reply to this email with it attached. These times are open for your **free, no-obligation on-site roof inspection**:",
+                'closing' => "Times are in {timezone}. The booking page asks for the property address and any details we still need. After you book you'll get a confirmation email with options to reschedule or cancel.",
+            ],
+            'reminder' => [
+                'subject' => 'Following up on your roof replacement | {company}',
+                'intro' => "This is {rep_name} with {company}, following up on your roof replacement request. We still need the property address so we can pull the ROOFR or EagleView report, and any roofing, insurance or inspection report you have (just reply with it attached). These times are open for your **free, no-obligation on-site roof inspection**:",
+                'intro_no_times' => "This is {rep_name} with {company}, following up on your roof replacement request. Please reply with the property address so we can pull the ROOFR or EagleView report, and any roofing, insurance or inspection report you have. Or just {call} and we'll schedule your **free, no-obligation on-site roof inspection**.",
+            ],
+            'final' => [
+                'intro' => "This is {rep_name} with {company}, checking in one last time about your roof replacement request. If you still need help, reply with the property address or just {call} and we'll get your **free, no-obligation on-site roof inspection** scheduled.",
+            ],
         ],
     ],
 ];

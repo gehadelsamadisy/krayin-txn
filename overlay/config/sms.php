@@ -28,7 +28,20 @@ return [
         'reminder' => 'Hi {first_name}, {signature} here. Your free estimate times are still open: {link}',
         // With the 72h final email (SMS engine, "Final text").
         'final' => 'Hi {first_name}, {signature} checking in one last time about your {service} request. If you still need help, call or text us at {rep_cell}.',
-        // When the customer cancels a booked visit (SMS engine, "Cancellation text").
-        'cancelled' => 'Hi {first_name}, your appointment with {signature} on {appointment} has been canceled. To reschedule your free estimate, call or text us at {rep_cell}.',
+        // When a booked visit is cancelled (SMS engine, "Cancellation text"; BookingEmail::appointmentChange).
+        'cancelled' => "Hi {first_name}, your appointment on {appointment_date} at {appointment_time} has been canceled. If you'd like to reschedule your free, no-obligation estimate, just reply here and we'll find a time that works. - {signature}",
+        // When a booked visit is moved (BookingEmail::appointmentChange).
+        'rescheduled' => 'Hi {first_name}, your appointment with {company} has been moved to {appointment_date} at {appointment_time} at {property_address}. If anything changes, just reply here.',
+    ],
+
+    // Service-specific texts (Support\Contact\ServiceTemplates), changed on
+    // the same screen: {service category: {kind: text}}; a kind not given
+    // uses the template above. Roof replacement: requirements A4-A6.
+    'by_service' => [
+        'Roof replacement' => [
+            'booking_link' => "Hi {first_name}, this is {signature} about your roof replacement request. Pick a time for your free on-site roof inspection here: {link} We'll ask for the property address so we can pull the ROOFR or EagleView report. Have an insurance or inspection report? Just reply with it.",
+            'reminder' => 'Hi {first_name}, {signature} here about your roof replacement request. Your free roof inspection times are still open: {link} Have an insurance or inspection report? Just reply with it.',
+            'final' => "Hi {first_name}, {signature} checking in one last time about your roof replacement request. If you still need help, just reply here and we'll get your free on-site roof inspection scheduled.",
+        ],
     ],
 ];
