@@ -200,6 +200,7 @@
     @pushOnce('scripts')
         <script>
             // Vue re-renders the page when it mounts on "load": start after that.
+            (() => {
             const txnStart = () => {
                 const urls = {
                     customers: @json(route('admin.appointments.customers')),
@@ -325,6 +326,7 @@
             };
 
             if (document.readyState === 'complete') { setTimeout(txnStart, 0); } else { window.addEventListener('load', () => setTimeout(txnStart, 0)); }
+            })();
         </script>
     @endPushOnce
 </x-admin::layouts>

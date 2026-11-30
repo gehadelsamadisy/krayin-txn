@@ -67,6 +67,8 @@
     @pushOnce('scripts')
         <script>
             (() => {
+                // Started after Krayin's Vue has re-rendered the page on "load" (elements found earlier are replaced).
+                const start = () => {
                 const form = document.getElementById('follow-ups-form');
                 const update = () => form.querySelectorAll('[data-step]').forEach((dot) => {
                     const hours = form.querySelector(`[data-hours="${dot.dataset.step}"]`)?.value || '?';
@@ -75,6 +77,9 @@
 
                 form.addEventListener('input', update);
                 update();
+                };
+
+                if (document.readyState === 'complete') { setTimeout(start, 0); } else { window.addEventListener('load', () => setTimeout(start, 0)); }
             })();
         </script>
     @endPushOnce

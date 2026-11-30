@@ -96,6 +96,8 @@
     @pushOnce('scripts')
         <script>
             (() => {
+                // Started after Krayin's Vue has re-rendered the page on "load" (elements found earlier are replaced).
+                const start = () => {
                 const body = document.getElementById('service-rows');
                 const button = document.getElementById('add-service');
 
@@ -137,6 +139,9 @@
                     refresh(card);
                     card.querySelector('input[name$="[keywords]"]').focus();
                 });
+                };
+
+                if (document.readyState === 'complete') { setTimeout(start, 0); } else { window.addEventListener('load', () => setTimeout(start, 0)); }
             })();
         </script>
     @endPushOnce

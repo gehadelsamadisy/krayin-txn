@@ -130,6 +130,7 @@
     @pushOnce('scripts')
         <script>
             // Vue re-renders the page when it mounts on "load": start after that.
+            (() => {
             const txnStart = () => {
                 const lists = [
                     { button: 'add-holiday', list: 'holiday-list', template: 'holiday-template', empty: 'holiday-empty', field: 'holidays', next: {{ count($holidays) }} },
@@ -165,6 +166,7 @@
             };
 
             if (document.readyState === 'complete') { setTimeout(txnStart, 0); } else { window.addEventListener('load', () => setTimeout(txnStart, 0)); }
+            })();
         </script>
     @endPushOnce
 </x-admin::layouts>

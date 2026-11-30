@@ -48,7 +48,9 @@
     @pushOnce('scripts')
         <script>
             // Characters and SMS parts (160 per part, 153 when split; 70 / 67 with emoji or other special characters).
-            (function () {
+            (() => {
+                // Started after Krayin's Vue has re-rendered the page on "load" (elements found earlier are replaced).
+                const start = () => {
                 const box = document.getElementById('sms-reply');
                 const out = document.querySelector('[data-sms-count]');
                 if (! box || ! out) {
@@ -63,6 +65,9 @@
                 };
                 box.addEventListener('input', update);
                 update();
+                };
+
+                if (document.readyState === 'complete') { setTimeout(start, 0); } else { window.addEventListener('load', () => setTimeout(start, 0)); }
             })();
         </script>
     @endPushOnce

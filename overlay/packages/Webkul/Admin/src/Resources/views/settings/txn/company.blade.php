@@ -73,6 +73,8 @@
     @pushOnce('scripts')
         <script>
             (() => {
+                // Started after Krayin's Vue has re-rendered the page on "load" (elements found earlier are replaced).
+                const start = () => {
                 const form = document.getElementById('company-form');
                 const value = (name) => (form.querySelector(`[data-sig="${name}"]`)?.value || '').trim();
                 const accent = document.getElementById('f-accent');
@@ -95,6 +97,9 @@
 
                 form.addEventListener('input', update);
                 update();
+                };
+
+                if (document.readyState === 'complete') { setTimeout(start, 0); } else { window.addEventListener('load', () => setTimeout(start, 0)); }
             })();
         </script>
     @endPushOnce

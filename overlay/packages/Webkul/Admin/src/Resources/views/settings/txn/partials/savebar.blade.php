@@ -14,7 +14,9 @@
 
     @pushOnce('scripts')
         <script>
-            document.querySelectorAll('[data-savebar]').forEach((bar) => {
+            (() => {
+            // Started after Krayin's Vue has re-rendered the page on "load" (elements found earlier are replaced).
+            const start = () => document.querySelectorAll('[data-savebar]').forEach((bar) => {
                 const form = bar.closest('form');
                 const mark = () => {
                     bar.classList.add('is-dirty');
@@ -24,6 +26,9 @@
                 form?.addEventListener('input', mark);
                 form?.addEventListener('change', mark);
             });
+
+            if (document.readyState === 'complete') { setTimeout(start, 0); } else { window.addEventListener('load', () => setTimeout(start, 0)); }
+            })();
         </script>
     @endPushOnce
 @endif
