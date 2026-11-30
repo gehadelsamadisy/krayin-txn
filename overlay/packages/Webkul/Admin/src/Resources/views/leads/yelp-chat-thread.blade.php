@@ -8,10 +8,12 @@
         .tc .yc-row { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; max-width: min(75%, 520px); }
         .tc .yc-row.is-us { align-self: flex-end; align-items: flex-end; }
         .tc .yc-who { font-size: 12px; color: var(--tc-muted); margin: 0 6px 3px; }
-        .tc .yc-bubble { padding: 9px 13px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+        .tc .yc-bubble { padding: 9px 13px; border-radius: 14px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere;
             background: var(--tc-panel); border: 1px solid var(--tc-line); color: var(--tc-ink); border-bottom-left-radius: 4px; }
         .tc .yc-row.is-us .yc-bubble { background: var(--tc-brand); border-color: var(--tc-brand); color: #fff; border-bottom-left-radius: 14px; border-bottom-right-radius: 4px; }
         .tc .yc-row.is-new .yc-bubble { box-shadow: 0 0 0 2px var(--tc-warn); }
+        /* Only the message itself keeps its line breaks (not the indentation around it). */
+        .tc .yc-text { display: block; white-space: pre-wrap; }
         .tc .yc-attach { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; text-decoration: underline; color: inherit; }
         .tc .yc-thumb { display: block; margin-top: 6px; max-width: 220px; max-height: 220px; border-radius: 8px; }
         .tc .yc-when { font-size: 11px; color: var(--tc-muted); margin: 3px 6px 0; }
@@ -41,7 +43,7 @@
         <div class="yc-row {{ $us ? 'is-us' : '' }} {{ ! $us && ! $m->read_at ? 'is-new' : '' }}">
             <span class="yc-who">{{ $us ? 'Us'.($m->user_name ? ' ('.$m->user_name.')' : '') : ($m->user_name ?: 'Customer') }}</span>
             <div class="yc-bubble">
-                @if ($m->text){{ $m->text }}@endif
+                @if ($m->text)<span class="yc-text">{{ $m->text }}</span>@endif
                 @if ($m->attachment_url)
                     @if ($isImage)
                         <a href="{{ $m->attachment_url }}" target="_blank" rel="noopener noreferrer"><img class="yc-thumb" src="{{ $m->attachment_url }}" alt="{{ $m->attachment_text ?: 'Attachment' }}" loading="lazy" referrerpolicy="no-referrer"></a>

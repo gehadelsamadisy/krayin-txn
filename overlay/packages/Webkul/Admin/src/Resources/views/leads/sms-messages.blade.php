@@ -30,10 +30,12 @@
             .tc .yc-row { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; max-width: min(75%, 520px); }
             .tc .yc-row.is-us { align-self: flex-end; align-items: flex-end; }
             .tc .yc-who { font-size: 12px; color: var(--tc-muted); margin: 0 6px 3px; }
-            .tc .yc-bubble { padding: 9px 13px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+            .tc .yc-bubble { padding: 9px 13px; border-radius: 14px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere;
                 background: var(--tc-panel); border: 1px solid var(--tc-line); color: var(--tc-ink); border-bottom-left-radius: 4px; }
             .tc .yc-row.is-us .yc-bubble { background: var(--tc-brand); border-color: var(--tc-brand); color: #fff; border-bottom-left-radius: 14px; border-bottom-right-radius: 4px; }
             .tc .yc-row.is-new .yc-bubble { box-shadow: 0 0 0 2px var(--tc-warn); }
+            /* Only the message itself keeps its line breaks (not the indentation around it). */
+            .tc .yc-text { display: block; white-space: pre-wrap; }
             .tc .yc-attach { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; text-decoration: underline; color: inherit; }
             .tc .yc-when { font-size: 11px; color: var(--tc-muted); margin: 3px 6px 0; }
             .tc .yc-empty { padding: 28px 12px; text-align: center; color: var(--tc-muted); }
@@ -172,7 +174,7 @@
                                     <div class="yc-row {{ $us ? 'is-us' : '' }} {{ ! $us && ! $m->read_at ? 'is-new' : '' }}">
                                         <span class="yc-who">{{ $us ? 'Us' : ($current->person_name ?: $m->customer_number) }}</span>
                                         <div class="yc-bubble">
-                                            @if ($m->body){{ $m->body }}@endif
+                                            @if ($m->body)<span class="yc-text">{{ $m->body }}</span>@endif
                                             @foreach (\Webkul\Admin\Support\Replies\SmsInbox::media($m) as $file)
                                                 <a class="yc-attach" href="{{ $file['url'] }}" target="_blank" rel="noopener noreferrer">📎 {{ $file['type'] ?: 'Open file' }}</a>
                                             @endforeach
