@@ -1,58 +1,96 @@
-{{-- Leads list header (hook admin.leads.index.header.right.before, AppServiceProvider):
-     "Import leads (CSV)", "Import from lead database" and "Check new leads". --}}
+{{-- Leads list header (hook admin.leads.index.header.right.before, AppServiceProvider), next to "Create Lead":
+     small tab links to the TXN lead pages (Waiting, Yelp messages, Scheduled, Event log) and one
+     "Import" menu holding "Import leads (CSV)", "Import from lead database" and "Check new leads".
+     Styles: scoped .lt block below (Krayin's Tailwind is precompiled). --}}
 @if (bouncer()->hasPermission('leads.edit'))
+    @php
+        $yelpUnread = bouncer()->hasPermission('yelp_messages') && \Webkul\Admin\Support\Contact\ServiceHealth::hasKey('msg_db')
+            ? app(\Webkul\Admin\Support\Contact\YelpMessageStore::class)->unreadCount() : 0;
+        $tabs = array_filter([
+            bouncer()->hasPermission('leads.waiting') ? ['Waiting', route('admin.leads.waiting'), 'Customers sent a booking link who haven\'t booked yet', 0] : null,
+            bouncer()->hasPermission('yelp_messages') ? ['Yelp messages', route('admin.leads.yelp_messages', $yelpUnread ? ['show' => 'unread'] : []), 'Yelp chats saved from Zapier: the customer\'s messages and ours', $yelpUnread] : null,
+            bouncer()->hasPermission('leads.scheduled') ? ['Scheduled', route('admin.leads.scheduled'), 'Follow-ups planned with their exact times: cancel, send now or move', 0] : null,
+            bouncer()->hasPermission('leads.event_log') ? ['Event log', route('admin.leads.event_log'), 'Every step of the pipeline: leads checked, links sent, bookings received', 0] : null,
+        ]);
+    @endphp
+
     {{-- The header spreads its children apart; the auto margin keeps these next to "Create Lead". --}}
-    <div style="margin-left: auto; margin-right: 10px; display: flex; gap: 10px; align-items: center;">
-        @if (bouncer()->hasPermission('leads.waiting'))
-            <a href="{{ route('admin.leads.waiting') }}" class="secondary-button" title="Customers sent a booking link who haven't booked yet: link, times, follow-ups, next step">Waiting</a>
+    <div class="lt">
+        @if ($tabs)
+            <nav class="lt-tabs" aria-label="Lead pages">
+                @foreach ($tabs as [$label, $url, $title, $count])
+                    <a href="{{ $url }}" class="lt-tab" title="{{ $title }}">
+                        {{ $label }}@if ($count)<span class="lt-badge">{{ $count }}</span>@endif
+                    </a>
+                @endforeach
+            </nav>
         @endif
 
-        @if (bouncer()->hasPermission('yelp_messages'))
-            @php
-                $yelpUnread = \Webkul\Admin\Support\Contact\ServiceHealth::hasKey('msg_db')
-                    ? app(\Webkul\Admin\Support\Contact\YelpMessageStore::class)->unreadCount() : 0;
-            @endphp
-            <a href="{{ route('admin.leads.yelp_messages', $yelpUnread ? ['show' => 'unread'] : []) }}" class="secondary-button" title="Yelp chats saved from Zapier: the customer's messages and ours">
-                Yelp messages @if ($yelpUnread)<span style="margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #0e90d9; color: #fff; font-size: 12px; font-weight: 700;">{{ $yelpUnread }}</span>@endif
-            </a>
-        @endif
+        <details class="lt-menu" id="txn-lead-tools">
+            <summary class="lt-menu-btn" title="Bring leads in and check them">
+                Import
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
 
-        @if (bouncer()->hasPermission('leads.scheduled'))
-            <a href="{{ route('admin.leads.scheduled') }}" class="secondary-button" title="Follow-ups planned with their exact times: cancel, send now or move">Scheduled</a>
-        @endif
+            <div class="lt-menu-list" role="menu">
+                {{-- Clicking the label opens the browser's file window; choosing a file shows the
+                     "Importing leads" panel and submits the form (script below). --}}
+                <form id="txn-lead-import-form" method="POST" action="{{ route('admin.leads.import_csv') }}" enctype="multipart/form-data">
+                    @csrf
+                    <label class="lt-item" for="txn-lead-csv" role="menuitem">
+                        <strong>Import leads (CSV)</strong>
+                        <span>A Yelp / Angi lead file. Existing leads are updated, never duplicated.</span>
+                    </label>
+                    <input type="file" id="txn-lead-csv" name="file" accept=".csv,text/csv" style="display: none;">
+                </form>
 
-        @if (bouncer()->hasPermission('leads.event_log'))
-            <a href="{{ route('admin.leads.event_log') }}" class="secondary-button" title="Every step of the pipeline: leads checked, links sent, bookings received">Event log</a>
-        @endif
+                <form method="POST" action="{{ route('admin.leads.import_db') }}">
+                    @csrf
+                    <button type="submit" class="lt-item" role="menuitem">
+                        <strong>Import from lead database</strong>
+                        <span>Yelp / Angi leads received in the last 48 hours.</span>
+                    </button>
+                </form>
 
-        {{-- Clicking the label opens the browser's file window; choosing a file shows the
-             "Importing leads" panel and submits the form (script below). --}}
-        <form id="txn-lead-import-form" method="POST" action="{{ route('admin.leads.import_csv') }}" enctype="multipart/form-data">
-            @csrf
-
-            <label class="secondary-button" for="txn-lead-csv" style="cursor: pointer;" title="Choose a Yelp/Angi lead CSV: new leads are added, existing ones (same [TXN-…] tag) are updated, never duplicated">
-                Import leads (CSV)
-            </label>
-
-            <input type="file" id="txn-lead-csv" name="file" accept=".csv,text/csv" style="display: none;">
-        </form>
-
-        <form method="POST" action="{{ route('admin.leads.import_db') }}">
-            @csrf
-
-            <button type="submit" class="secondary-button" title="Import the Yelp/Angi leads received in the last 48 hours from the lead database: new leads are added, existing ones (same [TXN-…] tag) are updated, never duplicated">
-                Import from lead database
-            </button>
-        </form>
-
-        <form method="POST" action="{{ route('admin.leads.triage_new') }}">
-            @csrf
-
-            <button type="submit" class="secondary-button" title="Check every lead in Raw Lead and Needs Review: clean the data, classify the service, check the location">
-                Check new leads
-            </button>
-        </form>
+                <form method="POST" action="{{ route('admin.leads.triage_new') }}">
+                    @csrf
+                    <button type="submit" class="lt-item" role="menuitem">
+                        <strong>Check new leads</strong>
+                        <span>Clean, classify and locate every lead in Raw Lead and Needs Review.</span>
+                    </button>
+                </form>
+            </div>
+        </details>
     </div>
+
+    @pushOnce('styles')
+        <style>
+            .lt { margin-left: auto; margin-right: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+            .lt-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: #f3f4f6; }
+            .lt-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; color: #374151; font-size: 13.5px; font-weight: 600; white-space: nowrap; text-decoration: none; transition: background .15s, color .15s; }
+            .lt-tab:hover { background: #fff; color: #0e90d9; box-shadow: 0 1px 2px rgba(16, 24, 40, .1); }
+            .lt-badge { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #0e90d9; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 18px; text-align: center; }
+            .lt-menu { position: relative; }
+            .lt-menu-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #374151; font-size: 13.5px; font-weight: 600; cursor: pointer; list-style: none; user-select: none; white-space: nowrap; }
+            .lt-menu-btn::-webkit-details-marker { display: none; }
+            .lt-menu-btn:hover, .lt-menu[open] .lt-menu-btn { border-color: #0e90d9; color: #0e90d9; }
+            .lt-menu[open] .lt-menu-btn svg { transform: rotate(180deg); }
+            .lt-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10030; width: 300px; padding: 6px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(16, 24, 40, .16); }
+            .lt-item { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: #1f2937; text-align: left; cursor: pointer; }
+            .lt-item:hover, .lt-item:focus-visible { background: #e3f2fb; outline: none; }
+            .lt-item strong { font-size: 13.5px; font-weight: 600; }
+            .lt-item span { color: #6b7280; font-size: 12px; line-height: 1.4; }
+            .dark .lt-tabs { background: #111827; }
+            .dark .lt-tab { color: #d1d5db; }
+            .dark .lt-tab:hover { background: #030712; color: #38bdf8; }
+            .dark .lt-menu-btn { background: #111827; border-color: #374151; color: #d1d5db; }
+            .dark .lt-menu-list { background: #111827; border-color: #1f2937; }
+            .dark .lt-item { color: #e5e7eb; }
+            .dark .lt-item:hover { background: #0f2c40; }
+            .dark .lt-item span { color: #9ca3af; }
+            @media (max-width: 1280px) { .lt-tab { padding: 6px 9px; font-size: 13px; } }
+        </style>
+    @endPushOnce
 
     {{-- Plain script outside Vue (same pattern as the worker pages). The panel is added to <body>,
          outside the Vue app, and stays until the import's response replaces the page. The server
@@ -101,6 +139,17 @@
                         time.textContent = Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
                     }, 250);
                 };
+
+                // The Import menu closes on a click outside it, or once an item is chosen.
+                document.addEventListener('click', (event) => {
+                    const menu = document.getElementById('txn-lead-tools');
+
+                    if (menu && menu.open && (! menu.contains(event.target) || event.target.closest('.lt-item'))) {
+                        if (! event.target.closest('label.lt-item')) {
+                            menu.open = false;
+                        }
+                    }
+                });
 
                 document.addEventListener('change', (event) => {
                     const input = event.target;

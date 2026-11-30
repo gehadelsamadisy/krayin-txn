@@ -113,6 +113,28 @@
         html.dark.txn-sidebar-pinned .txn-sidebar-toggle { color: #38bdf8; }
         @media (max-width: 1023px) { .txn-sidebar-toggle { display: none; } }
 
+        /* TXN: the desktop sidebar (Krayin's stock sidebar/index, class z-[10002]) scrolls when the
+           menu is taller than the screen; Krayin clips it (overflow-hidden). Sub-menus are position:
+           fixed, so they still show outside it. */
+        @media (min-width: 1024px) {
+            .fixed.z-\[10002\] > .journal-scroll {
+                overflow-x: hidden !important; overflow-y: auto !important;
+                overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 28px;
+            }
+            .fixed.z-\[10002\] > .journal-scroll::-webkit-scrollbar { width: 6px; }
+            .fixed.z-\[10002\] > .journal-scroll::-webkit-scrollbar-thumb { border-radius: 6px; background: rgba(100, 116, 139, .35); }
+        }
+
+        /* TXN: compact icon buttons in the header (schedules, routes, Cal.com sync). */
+        .txn-head-icon {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 38px; height: 38px; border: 0; border-radius: 8px;
+            background: transparent; color: #4b5563; cursor: pointer; font-size: 24px;
+        }
+        .txn-head-icon:hover { background: #f3f4f6; color: #0e90d9; }
+        .dark .txn-head-icon { color: #d1d5db; }
+        .dark .txn-head-icon:hover { background: #030712; color: #38bdf8; }
+
         /* TXN: "customers can get messages" banner (a Safety guard is off). */
         .txn-live-banner {
             display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;

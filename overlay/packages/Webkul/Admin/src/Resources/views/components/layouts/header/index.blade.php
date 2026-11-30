@@ -63,14 +63,14 @@
 
         <!-- TXN: worker schedules and routes, one click from every page. -->
         @if (bouncer()->hasPermission('worker_schedules'))
-            <a href="{{ route('admin.contacts.workers.go_schedule') }}" class="secondary-button whitespace-nowrap max-md:hidden" title="This week's schedule (switch workers on the page)">
-                Workers Schedules
+            <a href="{{ route('admin.contacts.workers.go_schedule') }}" class="txn-head-icon max-md:hidden" title="Workers schedules (this week)" aria-label="Workers schedules">
+                <span class="icon-calendar"></span>
             </a>
         @endif
 
         @if (bouncer()->hasPermission('worker_routes'))
-            <a href="{{ route('admin.contacts.workers.go_routes') }}" class="secondary-button whitespace-nowrap max-md:hidden" title="Today's routes of all workers on the map">
-                Workers Routes
+            <a href="{{ route('admin.contacts.workers.go_routes') }}" class="txn-head-icon max-md:hidden" title="Workers routes (today, on the map)" aria-label="Workers routes">
+                <span class="icon-settings-flow"></span>
             </a>
         @endif
 
@@ -80,8 +80,8 @@
             <form method="POST" action="{{ route('admin.contacts.calcom_sync') }}" class="flex max-md:hidden">
                 @csrf
 
-                <button type="submit" class="secondary-button whitespace-nowrap" title="Copy new, moved and cancelled Cal.com bookings into Krayin">
-                    Sync Cal.com
+                <button type="submit" class="txn-head-icon" title="Sync Cal.com: copy new, moved and cancelled bookings into Krayin" aria-label="Sync Cal.com">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8"/><path d="M21 3v5h-5"/></svg>
                 </button>
             </form>
         @endif
