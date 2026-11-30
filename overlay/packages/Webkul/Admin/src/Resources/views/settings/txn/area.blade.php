@@ -86,7 +86,7 @@
 
             {{-- Times offered --}}
             <section class="tc-card is-plain">
-                @include('admin::settings.txn.partials.card-head', ['icon' => 'clock', 'title' => 'Times offered to customers', 'text' => 'Used by "Suggest times" and the booking link. Workers\' hours and company holidays are under Workers > Company schedule.'])
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'clock', 'title' => 'Times offered to customers', 'text' => 'Used by "Suggest times" and the booking link. Company hours and holidays: TXN Settings > Working hours & holidays; each worker\'s own hours: Contacts > Workers.'])
                 <div class="tc-body">
                     <div class="tc-field">
                         <label for="f-slot-times" class="tc-label">{{ $fields['slot_finder.slot_times'][2] }}</label>

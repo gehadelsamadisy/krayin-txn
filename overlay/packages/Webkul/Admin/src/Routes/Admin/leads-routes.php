@@ -81,6 +81,12 @@ foreach (['company', 'services', 'area', 'follow-ups', 'emails', 'connections', 
     Route::put("settings/txn/{$txnScreen}", [TxnSettingsController::class, 'update'])->defaults('screen', $txnScreen)->name("{$txnName}.update");
 }
 
+// Settings > TXN Settings > Working hours & holidays: the company's weekly hours,
+// holidays and special hours (WorkerController; Support\Contact\WorkerAvailability).
+Route::get('settings/txn/working-hours', [\Webkul\Admin\Http\Controllers\Contact\WorkerController::class, 'settings'])->name('admin.settings.txn.working_hours');
+
+Route::put('settings/txn/working-hours', [\Webkul\Admin\Http\Controllers\Contact\WorkerController::class, 'updateSettings'])->name('admin.settings.txn.working_hours.update');
+
 // Connections: Test buttons (log in only; no SMS or email). Permission
 // settings.txn.connections.edit is checked in the controller.
 Route::post('settings/txn/connections/test', [TxnSettingsController::class, 'testConnection'])->name('admin.settings.txn.connections.test');

@@ -630,6 +630,10 @@ class WorkerController extends Controller
         $settings = $this->scheduleSettings();
 
         return view('admin::contacts.workers.settings', [
+            'title' => 'Working hours & holidays',
+            'info' => 'The company\'s working hours and days (for every worker without hours of their own), holidays and days with special hours.',
+            'screen' => 'working-hours',
+            'canEdit' => bouncer()->hasPermission('settings.txn.working_hours.edit'),
             'settings' => $settings,
             'weekdays' => self::WEEKDAYS,
             'specialHours' => ScheduleOverride::query()
@@ -684,8 +688,8 @@ class WorkerController extends Controller
         });
 
         return redirect()
-            ->route('admin.contacts.workers.settings')
-            ->with('success', 'Company schedule settings were saved.');
+            ->route('admin.settings.txn.working_hours')
+            ->with('success', 'Working hours and holidays were saved.');
     }
 
     private function saveWorker(

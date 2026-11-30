@@ -11,7 +11,7 @@ The **Contacts > Workers** page lets admins register, view, and edit a worker
 roster without creating Krayin login accounts. Worker records include name,
 phone, email, notes, active status, a geocoded start/end address, weekly hours,
 priority, services, a daily visit cap, calendar color, and multiple time-off
-entries. **Company schedule & holidays** sets the shared default work hours
+entries. **Settings > TXN Settings > Working hours & holidays** sets the shared default work hours
 and company-wide holidays. The booking slot finder uses active workers,
 addresses, hours, priority, time off, holidays, and visit caps when looking for appointment times. The booking-link form can
 filter suggestions by a worker service. Geocoding uses the existing
@@ -313,7 +313,7 @@ Who works when is decided in one place, `Support/Contact/WorkerAvailability`, us
 
 | Where | What |
 |---|---|
-| Contacts > Workers > Company schedule & holidays | Default weekly hours (several blocks a day: "+ Hours" for a break), **holidays** (one day or several, optionally **every year**), **special hours on a date** (everyone works only within them, e.g. close at 1 PM). |
+| Contacts > Settings > TXN Settings > Working hours & holidays & holidays | Default weekly hours (several blocks a day: "+ Hours" for a break), **holidays** (one day or several, optionally **every year**), **special hours on a date** (everyone works only within them, e.g. close at 1 PM). |
 | Contacts > Workers > edit | The worker's own weekly hours (blank = company hours), optionally **which visit times they take each weekday** (ticks per day), **different hours on a date** (an extra day, a Saturday, a holiday they cover, or other hours), time off, **Check address** for the start address. |
 
 Order: a worker's own date entry wins (even over a holiday) → company holiday → own weekly hours or company hours → company special hours cut the day → time off taken out. Weekly hours are stored as `{isoDay: [[start, end], ...]}` (the old `[start, end]` still reads); date entries are in `schedule_overrides` (`worker_id` null = company).
@@ -683,7 +683,7 @@ controller `Settings\TxnSettingsController`, migration
 | --- | --- |
 | Company & sender | company name, rep name, rep cell, office phone, email accent colour, SMS signature |
 | Services | service list (keywords → category → flow; first match wins), each service's confirmation line, the line for other services |
-| Service area & scheduling | area centre (address looked up once, or lat/lon) and radius, out-of-area message (shown on out-of-area leads with a Copy button), slot times, times to offer, days ahead, minimum notice, visit length, most times per day, max extra drive, time zone (a change needs a ticked box: stored appointments keep their clock times); "Ranking & routes (advanced)": road times on/off, most points per road-times request, "near a job" minutes, extra drive counted as equal, road distance factor, average speed, routing server (OSRM), traffic factor outside rush hours, weekday rush hours (from / to / factor rows), drive back to start, days to reuse road routes. Company hours and holidays: Workers > Company schedule |
+| Service area & scheduling | area centre (address looked up once, or lat/lon) and radius, out-of-area message (shown on out-of-area leads with a Copy button), slot times, times to offer, days ahead, minimum notice, visit length, most times per day, max extra drive, time zone (a change needs a ticked box: stored appointments keep their clock times); "Ranking & routes (advanced)": road times on/off, most points per road-times request, "near a job" minutes, extra drive counted as equal, road distance factor, average speed, routing server (OSRM), traffic factor outside rush hours, weekday rush hours (from / to / factor rows), drive back to start, days to reuse road routes. Company hours and holidays: Settings > TXN Settings > Working hours & holidays |
 | Follow-ups | reminder / final / Lost hours (must go up), hours before an offered time, Lost reason |
 | Emails | every part of the booking-link, reminder (with / without times), final, cancellation and reschedule emails, and service-specific wording (below): per email subject, intro, closing; shared header, greeting, button label, plain-text link line, "button doesn't work" line, signature. Placeholders `{first_name}` `{service}` `{rep_name}` `{company}` `{rep_cell}` `{office_phone}` `{call}` `{timezone}`; `**bold**`; empty part = left out; live preview. Text message (SMS) sent with the booking link: one line, placeholders `{first_name}` `{signature}` `{company}` `{rep_name}` `{rep_cell}` `{service}` `{link}` (`{link}` required), preview with character and SMS-part count |
 

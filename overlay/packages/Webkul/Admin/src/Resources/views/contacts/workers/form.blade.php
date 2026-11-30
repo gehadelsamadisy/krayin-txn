@@ -193,7 +193,7 @@
                 @include('admin::settings.txn.partials.card-head', ['icon' => 'clock', 'title' => 'Weekly work hours', 'text' => 'Leave every day blank to use the company hours. In a custom week, a blank day is a day off. Use "+ Hours" for a break in the day.'])
                 <div class="tc-body">
                     @if ($companySummary)
-                        <p class="tc-help">Company hours: {{ $companySummary }}</p>
+                        <p class="tc-help">Company hours: {{ $companySummary }}@if (bouncer()->hasPermission('settings.txn.working_hours')) · <a href="{{ route('admin.settings.txn.working_hours') }}" style="color: var(--tc-brand); font-weight: 600;">Change in Settings</a>@endif</p>
                     @endif
                     @include('admin::settings.txn.partials.week-hours', [
                         'field' => 'work_hours',

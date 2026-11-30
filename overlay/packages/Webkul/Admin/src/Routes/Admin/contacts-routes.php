@@ -112,14 +112,13 @@ Route::prefix('contacts')->group(function () {
 
         Route::delete('{worker}/time-off/{timeOff}', 'destroyTimeOff')->scopeBindings()->name('admin.contacts.workers.time_off.delete');
 
-        Route::get('settings', 'settings')->name('admin.contacts.workers.settings');
-
-        Route::put('settings', 'updateSettings')->name('admin.contacts.workers.settings.update');
-
         Route::put('{worker}', 'update')->name('admin.contacts.workers.update');
 
         Route::delete('{worker}', 'destroy')->name('admin.contacts.workers.delete');
     });
+
+    // Company hours and holidays moved to Settings > TXN Settings > Working hours & holidays.
+    Route::get('workers/settings', fn () => redirect()->route('admin.settings.txn.working_hours'))->name('admin.contacts.workers.settings');
 
     // Customer appointments booked, moved and cancelled in Krayin (permissions in acl.php: appointments.*).
     // The parameter is {id}, not {activity}: Krayin binds {activity} to the Activity model.

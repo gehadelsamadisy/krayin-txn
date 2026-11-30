@@ -35,10 +35,6 @@
 
                 @include('admin::contacts.calcom-sync-button')
 
-                @if (bouncer()->hasPermission('contacts.workers.settings'))
-                    <a href="{{ route('admin.contacts.workers.settings') }}" class="secondary-button">Company schedule & holidays</a>
-                @endif
-
                 @if (bouncer()->hasPermission('appointments.create'))
                     <a href="{{ route('admin.appointments.create') }}" class="secondary-button">Book appointment</a>
                 @endif

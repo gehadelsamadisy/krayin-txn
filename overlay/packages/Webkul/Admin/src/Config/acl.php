@@ -306,11 +306,6 @@ return [
         'route' => ['admin.contacts.workers.delete'],
         'sort' => 3,
     ], [
-        'key' => 'contacts.workers.settings',
-        'name' => 'admin::app.acl.edit',
-        'route' => ['admin.contacts.workers.settings', 'admin.contacts.workers.settings.update'],
-        'sort' => 2,
-    ], [
         // TXN: a worker's login account for My work (WorkerLoginController).
         'key' => 'contacts.workers.login',
         'name' => 'Login account',
@@ -746,6 +741,17 @@ return [
         'key' => 'settings.txn.area.edit',
         'name' => 'admin::app.acl.edit',
         'route' => 'admin.settings.txn.area.update',
+        'sort' => 1,
+    ], [
+        // TXN: company hours, holidays and special hours (WorkerController::settings).
+        'key' => 'settings.txn.working_hours',
+        'name' => 'Working hours & holidays',
+        'route' => ['admin.settings.txn.working_hours', 'admin.contacts.workers.settings'],
+        'sort' => 4.5,
+    ], [
+        'key' => 'settings.txn.working_hours.edit',
+        'name' => 'admin::app.acl.edit',
+        'route' => 'admin.settings.txn.working_hours.update',
         'sort' => 1,
     ], [
         'key' => 'settings.txn.follow_ups',

@@ -1,7 +1,8 @@
-{{-- Contacts > Workers > Company schedule and holidays (WorkerController). Styles: settings/txn/partials/tc-styles (.tc, scoped). --}}
+{{-- Settings > TXN Settings > Working hours & holidays (WorkerController::settings / updateSettings).
+     Styles: settings/txn/partials/tc-styles (.tc, scoped). --}}
 <x-admin::layouts>
     <x-slot:title>
-        Company schedule and holidays
+        {{ $title }}
     </x-slot>
 
     @php
@@ -21,14 +22,14 @@
         <div class="tc tc-top">
             <span class="tc-top-icon">@include('admin::settings.txn.partials.icon', ['name' => 'calendar', 'size' => 22])</span>
             <div class="tc-top-text">
-                <span class="tc-crumb">Workers</span>
-                <h1>Company schedule and holidays</h1>
-                <p>The hours for every worker without hours of their own, the days nobody works, and days with shorter hours.</p>
+                <span class="tc-crumb">TXN Settings</span>
+                <h1>{{ $title }}</h1>
+                <p>{{ $info }} Each worker's own hours and time off stay on their page under Contacts > Workers.</p>
             </div>
-            <a href="{{ route('admin.contacts.workers.index') }}" class="secondary-button">Back to workers</a>
+            <a href="{{ route('admin.settings.index') }}" class="secondary-button">Back to settings</a>
         </div>
 
-        <form method="POST" action="{{ route('admin.contacts.workers.settings.update') }}" class="tc tc-form">
+        <form method="POST" action="{{ route('admin.settings.txn.working_hours.update') }}" class="tc tc-form">
             @csrf
             @method('PUT')
 
@@ -94,7 +95,7 @@
                 </div>
             </section>
 
-            @include('admin::settings.txn.partials.savebar', ['noReset' => true, 'saveLabel' => 'Save company schedule', 'cancelUrl' => route('admin.contacts.workers.index'), 'idleText' => 'No changes yet'])
+            @include('admin::settings.txn.partials.savebar', ['canEdit' => $canEdit, 'noReset' => true, 'saveLabel' => 'Save working hours', 'cancelUrl' => route('admin.settings.index'), 'idleText' => 'No changes yet'])
         </form>
     </div>
 

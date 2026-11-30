@@ -5,7 +5,7 @@
  *  - WorkerAvailability: breaks, visit-time choice per weekday, a worker's
  *    changed day (even on a holiday), holidays over several days and every
  *    year, company special hours, time off; the old [start, end] hours form.
- *  - Company schedule page and worker form save the new fields.
+ *  - Working hours page (Settings) and worker form save the new fields; the old Workers address redirects.
  *  - Appointments booked in Krayin only (no Cal.com call): on the schedule,
  *    a busy worker refused unless "book anyway"; moved and cancelled by an
  *    admin; a role without the admin permissions gets 403.
@@ -142,7 +142,7 @@ try {
     $check('problem(): holiday named', $fresh()->problem($breaks, $at($day(1), '09:00'), $at($day(1), '10:00')) === 'Company holiday: Two-day check');
 
     // --------------------------------------------------------------- saving
-    $r = $call('PUT', route('admin.contacts.workers.settings.update', [], false), [
+    $r = $call('PUT', route('admin.settings.txn.working_hours.update', [], false), [
         'default_work_hours' => [1 => [['start' => '08:00', 'end' => '12:00'], ['start' => '13:00', 'end' => '17:00']]],
         'holidays' => [['name' => 'Saved holiday', 'date' => $day(7)->toDateString(), 'end_date' => $day(8)->toDateString(), 'yearly' => '1']],
         'special_hours' => [['date' => $day(9)->toDateString(), 'start' => '09:00', 'end' => '12:00', 'note' => 'Saved special']],
@@ -151,9 +151,12 @@ try {
     $check('Company page saves two blocks on Monday', ($settings->default_work_hours[1] ?? null) === [['08:00', '12:00'], ['13:00', '17:00']], json_encode($settings->default_work_hours));
     $check('Company page saves a two-day yearly holiday', ($settings->holidays[0]['end_date'] ?? null) === $day(8)->toDateString() && ($settings->holidays[0]['yearly'] ?? false) === true);
     $check('Company page saves special hours', ScheduleOverride::query()->whereNull('worker_id')->whereDate('date', $day(9)->toDateString())->exists());
-    $r = $call('PUT', route('admin.contacts.workers.settings.update', [], false), ['default_work_hours' => [1 => [['start' => '09:00', 'end' => '13:00'], ['start' => '12:00', 'end' => '17:00']]]]);
+    $r = $call('PUT', route('admin.settings.txn.working_hours.update', [], false), ['default_work_hours' => [1 => [['start' => '09:00', 'end' => '13:00'], ['start' => '12:00', 'end' => '17:00']]]]);
     $check('Overlapping blocks refused', $r->isRedirect() && session('errors')?->has('default_work_hours.1.start'));
-    $check('Company schedule page opens', $call('GET', route('admin.contacts.workers.settings', [], false))->getStatusCode() === 200);
+    $hoursPage = $call('GET', route('admin.settings.txn.working_hours', [], false));
+    $check('Working hours page opens under Settings', $hoursPage->getStatusCode() === 200 && str_contains((string) $hoursPage->getContent(), 'Default weekly hours'), $why($hoursPage));
+    $old = $call('GET', route('admin.contacts.workers.settings', [], false));
+    $check('Old Workers address redirects to Settings', $old->isRedirect() && str_contains((string) $old->headers->get('Location'), 'settings/txn/working-hours'), $why($old));
     $check('Worker form opens', $call('GET', route('admin.contacts.workers.edit', $breaks->id, false))->getStatusCode() === 200);
 
     // ----------------------------------------------------------- appointments

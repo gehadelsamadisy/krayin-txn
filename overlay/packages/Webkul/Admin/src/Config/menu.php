@@ -365,6 +365,13 @@ return [
         'sort' => 4,
         'icon-class' => 'icon-calendar',
     ], [
+        'key' => 'settings.txn.working_hours',
+        'name' => 'Working hours & holidays',
+        'info' => 'Company working hours and days, holidays and special hours.',
+        'route' => 'admin.settings.txn.working_hours',
+        'sort' => 4.5,
+        'icon-class' => 'icon-calendar',
+    ], [
         'key' => 'settings.txn.follow_ups',
         'name' => 'Follow-ups',
         'info' => 'When reminders go out and when leads are marked Lost.',

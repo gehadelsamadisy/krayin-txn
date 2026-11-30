@@ -4,7 +4,7 @@
  * Settings for suggesting appointment times ("Suggest times" on the booking
  * link page). These are the DEFAULTS: staff change them in Krayin under
  * Settings > TXN Settings > Service area & scheduling (time zone, times,
- * ranking & routes), and the company hours under Workers > Company schedule.
+ * ranking & routes), and the company hours under Settings > TXN Settings > Working hours & holidays.
  *
  * Weekdays are numbers: 1 = Monday ... 7 = Sunday (ISO). Times are "HH:MM".
  * After changing this file in the container: php artisan config:clear
@@ -25,7 +25,7 @@ return [
     'visit_minutes' => 60,
 
     // Work hours for workers without their own, until the company hours are
-    // saved under Workers > Company schedule. A slot is used only if the
+    // saved under Settings > TXN Settings > Working hours & holidays. A slot is used only if the
     // visit fits inside them.
     'default_work_hours' => [
         1 => ['09:00', '18:00'],
