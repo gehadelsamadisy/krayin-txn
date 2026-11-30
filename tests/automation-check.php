@@ -238,6 +238,33 @@ try {
     $check('SMS guard still applies (number not allowed -> no text, logged as blocked)', $twilioCalls() === 1 && $events('link_sent', $lead6)->contains(fn ($e) => str_contains($e->summary, 'SMS blocked')));
 
     // =====================================================================
+    $section = 'Auto reply in the Yelp chat';
+    // =====================================================================
+    $makeYelpLead = fn (string $service, $person, string $yelpId) => app(LeadRepository::class)->create([
+        'entity_type' => 'leads', 'title' => "{$service} - {$person->name} [TXN-YELP-{$yelpId}]", 'lead_value' => 0, 'status' => 1,
+        'lead_source_id' => $settings['source_id'], 'lead_type_id' => $settings['type_id'], 'user_id' => $settings['owner_id'],
+        'lead_pipeline_id' => $defaultId, 'lead_pipeline_stage_id' => $newStage, 'person' => ['id' => $person->id],
+    ]);
+    $yelpEvents = fn ($lead) => DB::table('txn_events')->where('lead_id', $lead->id)->where(fn ($q) => $q->where('event', 'like', 'yelp_reply%')->orWhere(fn ($w) => $w->where('event', 'automation_skipped')->where('summary', 'like', '%Yelp chat%')))->get();
+    config(['automation.yelp.enabled' => true, 'automation.yelp.booking_link' => true, 'automation.yelp.reply_enabled' => false]);
+    $yelpLead = $makeYelpLead('Gutter repair', $person, 'autochk-1');
+    $triage->check($yelpLead, true);
+    $check('Yelp lead, Yelp replies off -> link still sent, and the log says why it is not in the Yelp chat', $links($yelpLead) === 1
+        && $yelpEvents($yelpLead)->contains(fn ($e) => str_contains($e->summary, 'replies from Krayin are off')), $yelpEvents($yelpLead)->pluck('summary')->implode(' | '));
+    config(['automation.yelp.reply_enabled' => true, 'automation.yelp.reply_hook' => 'https://hooks.zapier.com/hooks/catch/check/autochk', 'txn.guard_yelp' => true, 'automation.yelp.test_lead_ids' => []]);
+    $yelpLead2 = $makeYelpLead('Gutter repair', $person, 'autochk-2');
+    $triage->check($yelpLead2, true);
+    $check('Yelp reply guard on, chat not a test chat -> blocked and logged, nothing posted to Zapier', $yelpEvents($yelpLead2)->contains(fn ($e) => $e->event === 'yelp_reply_blocked'), $yelpEvents($yelpLead2)->pluck('event')->implode(','));
+    $plainLead = $makeLead('Gutter repair', $person);
+    $triage->check($plainLead, true);
+    $check('A lead not from Yelp -> no Yelp chat attempt', $yelpEvents($plainLead)->isEmpty());
+    config(['automation.yelp.booking_link' => false]);
+    $yelpLead3 = $makeYelpLead('Gutter repair', $person, 'autochk-3');
+    $triage->check($yelpLead3, true);
+    $check('"Send the booking link in the Yelp chat" off -> no Yelp chat attempt', $links($yelpLead3) === 1 && $yelpEvents($yelpLead3)->isEmpty());
+    config(['automation.yelp.enabled' => false, 'automation.yelp.reply_enabled' => false, 'automation.yelp.booking_link' => true]);
+
+    // =====================================================================
     $section = 'Staff notifications';
     // =====================================================================
     config(['automation.staff.enabled' => true, 'automation.staff.recipients' => [$test]]);

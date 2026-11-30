@@ -63,6 +63,11 @@ return [
         'reply_hook' => env('YELP_REPLY_HOOK'),
         'test_lead_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('YELP_TEST_LEAD_IDS', ''))))),
 
+        // With the automatic booking link (Email engine), also send it in the
+        // customer's Yelp chat (Yelp leads only; needs Yelp replies on, and the
+        // Yelp reply guard still applies). Used while Yelp messages is on.
+        'booking_link' => true,
+
         // Leads > Yelp messages shows new messages the moment they arrive: the
         // page keeps one connection open (server-sent events) and Krayin sends
         // a notice down it when a message is saved. Off = reload by hand.

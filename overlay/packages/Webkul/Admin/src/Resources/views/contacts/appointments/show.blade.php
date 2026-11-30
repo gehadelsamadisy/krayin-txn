@@ -14,7 +14,8 @@
         $scheduleError = $errors->first('schedule');
         $reasonError = $errors->first('reason');
         $showReschedule = $scheduleError || $errors->has('worker_id') || $errors->has('date') || $errors->has('time') || (old('_form') === 'reschedule');
-        $showCancel = old('_form') === 'cancel' && $reasonError;
+        $confirmError = $errors->first('confirm');
+        $showCancel = old('_form') === 'cancel' && ($reasonError || $confirmError);
         $clock = fn (string $time) => \Carbon\CarbonImmutable::createFromFormat('H:i', $time)->format('g:i A');
     @endphp
 
@@ -126,18 +127,23 @@
                         @endif
 
                         @if ($canCancel)
-                            <form method="POST" action="{{ route('admin.appointments.cancel', $activity->id) }}" id="ap-cancel" class="ap-panel is-danger" @unless ($showCancel) hidden @endunless
-                                onsubmit="return confirm('Cancel this appointment? The customer and the worker are told.')">
+                            <form method="POST" action="{{ route('admin.appointments.cancel', $activity->id) }}" id="ap-cancel" class="ap-panel is-danger" @unless ($showCancel) hidden @endunless>
                                 @csrf
                                 <input type="hidden" name="_form" value="cancel">
                                 <div class="tc-field">
                                     <label class="tc-label" for="cn-reason">Why is it cancelled?</label>
                                     <input id="cn-reason" type="text" name="reason" value="{{ old('_form') === 'cancel' ? old('reason') : '' }}" maxlength="500" class="tc-input" placeholder="e.g. Customer no longer needs the estimate" required>
-                                    @if ($showCancel) <p class="tc-help" style="color: var(--tc-bad);">{{ $reasonError }}</p> @endif
+                                    @if ($showCancel && $reasonError) <p class="tc-help" style="color: var(--tc-bad);">{{ $reasonError }}</p> @endif
+                                </div>
+                                <div class="tc-field">
+                                    <label class="tc-label" for="cn-confirm">To confirm, type <strong>CANCEL</strong></label>
+                                    <input id="cn-confirm" type="text" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" class="tc-input" placeholder="CANCEL" required>
+                                    <p class="tc-help">The customer and the worker are told{{ $inCalcom ? ', and the booking is cancelled in Cal.com' : '' }}. This can't be undone; book a new visit instead.</p>
+                                    @if ($showCancel && $confirmError) <p class="tc-help" style="color: var(--tc-bad);">{{ $confirmError }}</p> @endif
                                 </div>
                                 <div class="ap-panel-foot">
                                     <button type="button" class="tc-btn" data-close>Keep it</button>
-                                    <button type="submit" class="tc-btn is-danger is-solid">Cancel appointment</button>
+                                    <button type="submit" class="tc-btn is-danger is-solid" id="cn-submit" disabled>Cancel appointment</button>
                                 </div>
                             </form>
                         @endif
@@ -282,6 +288,16 @@
 
                     if (closer) {
                         closer.closest('.ap-panel').hidden = true;
+                    }
+                });
+
+                document.addEventListener('input', (event) => {
+                    if (event.target.id === 'cn-confirm') {
+                        const button = document.getElementById('cn-submit');
+
+                        if (button) {
+                            button.disabled = event.target.value.trim().toUpperCase() !== 'CANCEL';
+                        }
                     }
                 });
 

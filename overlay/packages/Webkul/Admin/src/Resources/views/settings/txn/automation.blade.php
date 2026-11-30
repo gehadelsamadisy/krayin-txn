@@ -93,6 +93,7 @@
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.enabled', 'switchLabel' => 'SMS engine on'])
                     <div class="tc-options">
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.booking_link', 'help' => 'With the automatic booking-link email, when the customer has a phone number.'])
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.yelp.booking_link', 'help' => 'Yelp leads: the same message right away in the customer\'s Yelp chat (needs Yelp messages and Yelp replies on below; the Yelp reply guard applies).'])
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.reminder', 'help' => 'With the reminder email (needs the Email engine\'s reminder on).'])
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.final', 'help' => 'With the final email (needs the Email engine\'s final email on).'])
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.cancel_notice', 'help' => 'When a customer cancels a booked visit.'])

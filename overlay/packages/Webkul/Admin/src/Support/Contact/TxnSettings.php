@@ -367,6 +367,7 @@ final class TxnSettings
             'automation.yelp.reply_enabled' => ['automation', 'bool', 'Yelp replies from Krayin', []],
             'automation.yelp.reply_hook' => ['automation', 'secret', 'Reply Zap address (Webhooks by Zapier > Catch Hook URL)', ['min' => 30]],
             'automation.yelp.live_updates' => ['automation', 'bool', 'Show new Yelp messages live on the Yelp messages page', []],
+            'automation.yelp.booking_link' => ['automation', 'bool', 'Send the booking link in the Yelp chat', []],
             'automation.email_intake.enabled' => ['automation', 'bool', 'Email replies', []],
             'automation.email_intake.minutes' => ['automation', 'int', 'Check every (minutes)', ['min' => 1, 'max' => 60]],
             'automation.email_intake.lookback_days' => ['automation', 'int', 'First check looks back (days)', ['min' => 1, 'max' => 30]],

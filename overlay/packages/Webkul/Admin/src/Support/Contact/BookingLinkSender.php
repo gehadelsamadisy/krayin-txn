@@ -46,6 +46,35 @@ final class BookingLinkSender
         return $url;
     }
 
+    /**
+     * The booking-link message in the customer's Yelp chat (YelpReplySender:
+     * Yelp replies switch, Yelp reply guard, reply Zap). Same wording as the
+     * text message, by service. Nothing for a lead that didn't come from Yelp.
+     * Sent, failed and blocked are logged by the sender; a reason it couldn't
+     * try (replies off, no Zap address) is logged here.
+     */
+    private function sendInYelpChat(Person $person, $lead, string $url): void
+    {
+        $chat = YelpMessageStore::sourceLeadId($lead);
+
+        if (! $chat) {
+            return;
+        }
+
+        try {
+            $result = app(YelpReplySender::class)->send($chat, $this->email->smsText($person, $lead, $url), (object) ['id' => null, 'name' => 'Automation']);
+        } catch (Throwable $exception) {
+            $result = ['status' => 'failed', 'message' => $exception->getMessage()];
+            Log::error('Booking link in the Yelp chat failed.', ['lead_id' => $lead->id, 'error' => $exception->getMessage()]);
+        }
+
+        if (! in_array($result['status'], ['sent', 'failed', 'blocked'], true)) {
+            PipelineEvents::record('automation_skipped', 'Booking link not sent in the Yelp chat to '.PipelineEvents::name($person).': '.$result['message'], [
+                'channel' => 'yelp', 'status' => $result['status'], 'source_lead_id' => $chat,
+            ], $lead, $person);
+        }
+    }
+
     public function lastLinkId(): ?int
     {
         return $this->links->lastLinkId;
@@ -134,7 +163,7 @@ final class BookingLinkSender
      * @return array{status: string, reason: string, url?: string}
      *               status: sent | skipped | blocked | failed | no_times | out_of_area
      */
-    public function sendAutomatic($lead, bool $withSms): array
+    public function sendAutomatic($lead, bool $withSms, bool $withYelp = false): array
     {
         $lead->loadMissing('person');
         $person = $lead->person;
@@ -202,6 +231,11 @@ final class BookingLinkSender
             $url = $this->createLink($person, $slotWorkers, $timezone, $this->links->askableCodes($person), (int) $lead->id);
             $data = $this->email->data($person, $lead, $timezone, array_keys($slotWorkers), $url);
             $result = $this->deliver($person, $lead, $to, $url, $data, $withSms);
+
+            // Auto reply in the Yelp chat (Yelp leads): the customer sees the times right where they wrote.
+            if ($withYelp) {
+                $this->sendInYelpChat($person, $lead, $url);
+            }
 
             if ($result['email'] !== 'sent') {
                 return ['status' => $result['email'] === 'blocked' ? 'blocked' : 'failed', 'reason' => 'the link was created but '.$result['email_error'], 'url' => $url];

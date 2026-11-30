@@ -264,10 +264,17 @@ class AppointmentController extends Controller
         }
 
         $activity = $this->visit($id);
+        // Second step: the word CANCEL must be typed (any case), so a visit is never cancelled by a slip.
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:500'],
+            'confirm' => ['required', 'string', function ($attribute, $value, $fail) {
+                if (mb_strtoupper(trim((string) $value)) !== 'CANCEL') {
+                    $fail('Type CANCEL to confirm.');
+                }
+            }],
         ], [
             'reason.required' => 'Say why the visit is cancelled (kept in the history).',
+            'confirm.required' => 'Type CANCEL to confirm.',
         ]);
 
         $result = $this->appointments->cancel($activity, $validated['reason']);

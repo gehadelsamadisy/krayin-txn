@@ -194,7 +194,13 @@ try {
 
         $r = $call('POST', route('admin.appointments.cancel', $visit->id, false), ['reason' => 'Check cancel']);
         $visit->refresh();
-        $check('Admin cancels it -> done, "Cancelled:" title', $visit->is_done && str_starts_with($visit->title, 'Cancelled: '), $why($r));
+        $check('Cancel without typing CANCEL -> refused, still booked', ! $visit->is_done, $why($r));
+        $r = $call('POST', route('admin.appointments.cancel', $visit->id, false), ['reason' => 'Check cancel', 'confirm' => 'cancle']);
+        $visit->refresh();
+        $check('... a misspelled word -> refused', ! $visit->is_done, $why($r));
+        $r = $call('POST', route('admin.appointments.cancel', $visit->id, false), ['reason' => 'Check cancel', 'confirm' => ' cancel ']);
+        $visit->refresh();
+        $check('Admin cancels it with CANCEL typed (any case) -> done, "Cancelled:" title', $visit->is_done && str_starts_with($visit->title, 'Cancelled: '), $why($r));
 
         // An office role without the admin permissions.
         $roleId = DB::table('roles')->insertGetId(['name' => 'Flex check office', 'description' => 'test', 'permission_type' => 'custom', 'permissions' => json_encode(['appointments', 'appointments.create', 'contacts', 'contacts.workers']), 'created_at' => now(), 'updated_at' => now()]);
@@ -206,7 +212,7 @@ try {
         $openVisit = $worker->activitiesBetween($at($wed, '11:00'), $at($wed, '12:00'))->first();
         $r = $call('POST', route('admin.appointments.reschedule', $openVisit->id, false), ['worker_id' => $worker->id, 'date' => $wed->toDateString(), 'time' => '09:00', 'reason' => 'x']);
         $check('Office role: reschedule refused (403)', $r->getStatusCode() === 403, $why($r));
-        $r = $call('POST', route('admin.appointments.cancel', $openVisit->id, false), ['reason' => 'x']);
+        $r = $call('POST', route('admin.appointments.cancel', $openVisit->id, false), ['reason' => 'x', 'confirm' => 'CANCEL']);
         $check('Office role: cancel refused (403)', $r->getStatusCode() === 403, $why($r));
         $page = $call('GET', route('admin.appointments.show', $openVisit->id, false));
         $check('Office role: page opens without the buttons', $page->getStatusCode() === 200 && ! str_contains($page->getContent(), 'Move appointment'));
