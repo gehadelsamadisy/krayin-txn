@@ -361,9 +361,11 @@
                     </div>
                     <p class="tc-help">With {{ (int) $values['automation.ai.max_rounds'] }} sets of {{ (int) config('slot_finder.slots_to_offer') }} times (Times to offer, Service area &amp; scheduling) a customer can be offered up to {{ (int) $values['automation.ai.max_rounds'] * (int) config('slot_finder.slots_to_offer') }} times; after that their reply goes to an admin.</p>
 
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.ai.offer_times', 'help' => 'A customer who writes on Yelp, by email or text before being offered times gets times and a booking link right away ("Message: first times" below). Not when they already have a booked visit: an admin reads that one.'])
+
                     <div class="tc-options">
                         <span class="tc-label">Messages to the customer <span class="tc-sublabel">(placeholders: {{ '{'.implode('} {', array_keys(\Webkul\Admin\Support\Contact\TxnSettings::AI_PLACEHOLDERS)).'}' }})</span></span>
-                        @foreach (['automation.ai.templates.confirmed', 'automation.ai.templates.new_times', 'automation.ai.templates.ask_details'] as $key)
+                        @foreach (['automation.ai.templates.first_times', 'automation.ai.templates.confirmed', 'automation.ai.templates.new_times', 'automation.ai.templates.ask_details'] as $key)
                             <div class="tc-field">
                                 <label for="f-{{ $aiInput($key) }}" class="tc-label">{{ $fields[$key][2] }}</label>
                                 <input id="f-{{ $aiInput($key) }}" type="text" name="{{ $aiInput($key) }}" maxlength="640" value="{{ old($aiInput($key), $values[$key]) }}" class="tc-input" @disabled(! $canEdit)>

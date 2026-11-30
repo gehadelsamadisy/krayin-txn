@@ -41,7 +41,7 @@ final class ServiceTemplates
 
     public const SMS_KINDS = ['booking_link', 'reminder', 'final', 'cancelled', 'rescheduled'];
 
-    public const AI_KINDS = ['confirmed', 'new_times', 'ask_details'];
+    public const AI_KINDS = ['first_times', 'confirmed', 'new_times', 'ask_details'];
 
     /** Channel => config path of its per-service map. */
     public const KEYS = [

@@ -126,7 +126,13 @@ return [
 
         // Customer messages. Placeholders: {first_name} {time} {times}
         // {fields} {link} {company} {rep_name} {rep_cell}.
+        // A customer who writes (Yelp, email, text) before being offered any times
+        // gets times and a booking link right away (template first_times), unless
+        // they already have a booked visit (then an admin reads it).
+        'offer_times' => true,
+
         'templates' => [
+            'first_times' => 'Hi {first_name}, thanks for reaching out to {company}! We can come {times}. Reply with the number that works for you, or pick a time here: {link}',
             'confirmed' => 'Thanks {first_name}! You are booked for {time}. You will get a confirmation email from us shortly. - {company}',
             'new_times' => 'No problem, {first_name}. Here are other times we can come: {times}. Just reply with the one that works for you. - {company}',
             'ask_details' => 'Great, {time} works! To confirm the visit, please reply with your {fields}. - {company}',

@@ -101,9 +101,13 @@ final class ReplyBookingEngine
 
         $link = $this->openLink($lead, $person);
 
-        // No open booking link: the customer wasn't offered times (or already
-        // booked), so there is nothing to choose; staff read it as before.
+        // No open booking link: the customer wasn't offered times yet (or already
+        // booked). Offer times right away, or hand it to an admin.
         if (! $link) {
+            if (config('automation.ai.offer_times', true)) {
+                PipelineEvents::as('AI reply booking', 'automation', fn () => $this->offerFirstTimes($reply, $lead, $person));
+            }
+
             return;
         }
 
@@ -343,6 +347,9 @@ final class ReplyBookingEngine
             ->mapWithKeys(fn ($option) => [$option['value'] => (int) $option['worker_id']])
             ->all();
 
+        // Numbered in date order: a reply "2" is read against openTimes(), which is in date order.
+        ksort($new);
+
         if (($suggested['status'] ?? null) !== SlotSuggestionService::OK || ! $new) {
             $this->review('problem', 'The customer needs other times, but no new free times were found ('.($suggested['status'] ?? 'error').').', $reply, $link, $lead, $person, $result);
 
@@ -476,6 +483,83 @@ final class ReplyBookingEngine
     // =========================================================================
 
     /** The newest booking link for the lead (or the contact), if it is not booked yet. */
+    /**
+     * A customer wrote before being offered times: offer some now on the same
+     * channel (template first_times), with a booking link they can use too.
+     * Not for a booked visit (an admin reads it), a closed lead, or roof
+     * replacement (the roof report comes first). If no times can be offered,
+     * an admin reads it (Leads > AI reviews).
+     */
+    private function offerFirstTimes(array $reply, ?Lead $lead, Person $person): void
+    {
+        $lead ??= $person->leads()->orderByDesc('leads.id')->first();
+
+        if ($this->hasUpcomingVisit($person)) {
+            $this->review('problem', 'The customer has a booked visit and wrote: read it by hand (move, cancel or a question).', $reply, null, $lead, $person);
+
+            return;
+        }
+
+        $stage = $lead ? DB::table('lead_pipeline_stages')->where('id', $lead->lead_pipeline_stage_id)->value('code') : null;
+
+        if (in_array($stage, ['won', 'lost'], true)) {
+            return;
+        }
+
+        $category = $lead ? app(BookingEmail::class)->serviceCategory($lead) : null;
+        $flow = collect((array) config('lead_triage.services', []))->first(fn ($rule) => mb_strtolower((string) ($rule['category'] ?? '')) === mb_strtolower((string) $category))['flow'] ?? 'standard';
+
+        if ($flow === 'roof_report') {
+            $this->review('problem', 'Roof replacement: the roof report comes before times are offered. Read it by hand.', $reply, null, $lead, $person);
+
+            return;
+        }
+
+        if (! BookingLinkGuard::allows($person)) {
+            PipelineEvents::record('automation_blocked', 'No times offered to '.PipelineEvents::name($person).' after their message: the Cal.com guard is on and this is not a test contact', ['channel' => $reply['channel']], $lead, $person);
+
+            return;
+        }
+
+        $offer = app(\Webkul\Admin\Support\Contact\BookingLinkSender::class)->offerTimes($person, $lead);
+
+        if ($offer['status'] !== 'ok') {
+            $this->review('problem', 'The customer wrote before being offered times, and no times could be offered: '.$offer['reason'].'.', $reply, null, $lead, $person);
+
+            return;
+        }
+
+        $link = $this->fresh((int) $offer['link_id']);
+        DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_offered' => json_encode(array_keys($offer['times'])), 'updated_at' => now()]);
+
+        $list = self::numberedList(array_map(fn ($slot) => PipelineEvents::slotLabel($slot, $link->timezone), array_keys($offer['times'])));
+        $sent = $this->responder->send($reply['channel'], $reply['ref'], $this->template('first_times', $person, $link, ['times' => $list, 'link' => $offer['url']]), $person, $lead);
+
+        PipelineEvents::record('ai_new_times', 'Offered '.PipelineEvents::name($person).' times after their first message: '.PipelineEvents::slotsText($offer['times'], $link->timezone)." ({$sent['status']})", [
+            'times' => $offer['times'], 'round' => 0, 'send' => $sent, 'url' => $offer['url'],
+        ], $lead, $person);
+
+        if (($sent['status'] ?? null) === 'sent') {
+            try {
+                app(\Webkul\Admin\Support\Contact\LeadStageService::class)->linkSent($person, $lead);
+            } catch (Throwable $exception) {
+                Log::error('Times offered, but the lead could not be moved to Contacted.', ['person_id' => $person->id, 'error' => $exception->getMessage()]);
+            }
+        }
+    }
+
+    /** A visit of this contact still ahead and not cancelled or done. */
+    private function hasUpcomingVisit(Person $person): bool
+    {
+        return DB::table('activities')
+            ->join('person_activities', 'person_activities.activity_id', '=', 'activities.id')
+            ->where('person_activities.person_id', $person->id)
+            ->where('activities.type', 'meeting')
+            ->where('activities.is_done', 0)
+            ->where('activities.schedule_from', '>=', CarbonImmutable::now(config('slot_finder.timezone'))->format('Y-m-d H:i:s'))
+            ->exists();
+    }
+
     public function openLink(?Lead $lead, Person $person): ?object
     {
         $link = DB::table('calcom_booking_links')

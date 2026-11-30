@@ -76,6 +76,22 @@ Http::fake(function ($request) use (&$ai, &$questions, &$slugs, &$made) {
         return Http::response(['data' => $made[$m[1]] ?? null]);
     }
 
+    // A new booking link (offered when a customer writes first).
+    if (preg_match('#/v2/schedules$#', $url) && $request->method() === 'POST') {
+        return Http::response(['data' => ['id' => 870001]], 201);
+    }
+
+    if (preg_match('#/v2/event-types$#', $url) && $request->method() === 'POST') {
+        $id = 960000 + count($slugs) + 1;
+        $slugs[$id] = (string) $request['slug'];
+
+        return Http::response(['data' => ['id' => $id, 'locations' => [['type' => 'address']]]], 201);
+    }
+
+    if (preg_match('#/v2/event-types/(\d+)/private-links$#', $url)) {
+        return Http::response(['data' => ['bookingUrl' => 'https://cal.com/d/aicheck/first-times']], 201);
+    }
+
     return match (true) {
         str_contains($url, '/v2/schedules/') => Http::response(['data' => ['id' => 1]]),
         str_contains($url, 'api.geocod.io') => Http::response(['results' => [['location' => ['lat' => 29.7604, 'lng' => -95.3698], 'accuracy_type' => 'rooftop']]]),
@@ -230,6 +246,55 @@ try {
     $review = $reviews($lead)->last();
     app(ReplyBookingEngine::class)->decide((int) $review->id, 'reject', $adminId);
     $check('Mark handled closes it without booking', DB::table('txn_ai_reviews')->find($review->id)->status === 'rejected' && ! $link($linkId)->ai_booked_at);
+
+    // -----------------------------------------------------------------
+    $section = 'Customer writes first: times offered at once';
+    $firstContact = function (string $name) use (&$n, $adminId, $settings, $pipeline, $stage, $test) {
+        $n++;
+        $person = app(PersonRepository::class)->create([
+            'entity_type' => 'persons', 'name' => "{$name} {$n}", 'emails' => [['label' => 'work', 'value' => $test]], 'contact_numbers' => [], 'user_id' => $adminId,
+            'csv_address' => "{$n}00 Main St", 'csv_city' => 'Houston', 'csv_state_province' => 'TX', 'csv_postal_code' => '77002',
+        ]);
+        $lead = app(LeadRepository::class)->create([
+            'entity_type' => 'leads', 'title' => "Gutter - {$name} {$n}", 'lead_value' => 0, 'status' => 1,
+            'lead_source_id' => $settings['source_id'], 'lead_type_id' => $settings['type_id'], 'user_id' => $settings['owner_id'],
+            'lead_pipeline_id' => $pipeline, 'lead_pipeline_stage_id' => $stage, 'person' => ['id' => $person->id],
+        ]);
+        config(['calcom.test_person_ids' => array_merge((array) config('calcom.test_person_ids'), [$person->id])]);
+
+        return [$person, $lead];
+    };
+
+    [$firstPerson, $firstLead] = $firstContact('First Contact');
+    $mailCount = $mails()->count();
+    $reply($firstLead, $firstPerson, 'Hi, can someone look at my gutters this week?');
+    $firstLink = DB::table('calcom_booking_links')->where('lead_id', $firstLead->id)->orderByDesc('id')->first();
+    $offered = $firstLink ? array_keys(json_decode((string) $firstLink->slot_workers, true) ?: []) : [];
+    $check('No times offered yet, customer writes -> a booking link with times is made for their lead', $firstLink && $offered !== [],
+        DB::table('txn_ai_reviews')->where('lead_id', $firstLead->id)->value('reason') ?? 'no link, no review');
+    $check('... in date order (the order a reply "2" is read in)', $offered === collect($offered)->sort()->values()->all());
+    $answer = $mails()->slice($mailCount)->last();
+    $answerText = $answer ? (string) $answer->getTextBody() : '';
+    $check('... the numbered times and the link go back on the same channel', str_contains($answerText, '1)') && str_contains($answerText, 'https://cal.com/d/aicheck/first-times'), mb_substr($answerText, 0, 200));
+    $check('... logged, and the lead moves to Contacted', DB::table('txn_events')->where('event', 'ai_new_times')->where('lead_id', $firstLead->id)->exists()
+        && DB::table('lead_pipeline_stages')->where('id', DB::table('leads')->where('id', $firstLead->id)->value('lead_pipeline_stage_id'))->value('code') === 'contacted');
+
+    [$visitPerson, $visitLead] = $firstContact('Has Visit');
+    $visitId = DB::table('activities')->insertGetId([
+        'title' => 'Home visit - check', 'type' => 'meeting', 'is_done' => 0, 'user_id' => $adminId,
+        'schedule_from' => CarbonImmutable::now($tz)->addDays(2)->format('Y-m-d 10:00:00'), 'schedule_to' => CarbonImmutable::now($tz)->addDays(2)->format('Y-m-d 11:00:00'),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    DB::table('person_activities')->insert(['person_id' => $visitPerson->id, 'activity_id' => $visitId]);
+    $reply($visitLead, $visitPerson, 'Can we change the time?');
+    $check('A customer with a booked visit writes -> no new times, an admin reads it', ! DB::table('calcom_booking_links')->where('lead_id', $visitLead->id)->exists()
+        && str_contains((string) DB::table('txn_ai_reviews')->where('lead_id', $visitLead->id)->value('reason'), 'booked visit'));
+
+    config(['automation.ai.offer_times' => false]);
+    [$offPerson, $offLead] = $firstContact('Offer Off');
+    $reply($offLead, $offPerson, 'Hello?');
+    $check('"Offer times to a customer who writes first" off -> nothing is offered', ! DB::table('calcom_booking_links')->where('lead_id', $offLead->id)->exists());
+    config(['automation.ai.offer_times' => true]);
 
     // -----------------------------------------------------------------
     $section = 'Safety';

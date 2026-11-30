@@ -53,12 +53,12 @@ final class BookingLinkSender
      * Sent, failed and blocked are logged by the sender; a reason it couldn't
      * try (replies off, no Zap address) is logged here.
      */
-    private function sendInYelpChat(Person $person, $lead, string $url): void
+    private function sendInYelpChat(Person $person, $lead, string $url): string
     {
         $chat = YelpMessageStore::sourceLeadId($lead);
 
         if (! $chat) {
-            return;
+            return 'not a Yelp lead';
         }
 
         try {
@@ -73,6 +73,106 @@ final class BookingLinkSender
                 'channel' => 'yelp', 'status' => $result['status'], 'source_lead_id' => $chat,
             ], $lead, $person);
         }
+
+        return (string) $result['status'];
+    }
+
+    /**
+     * The booking link for a contact with no email address: in the Yelp chat
+     * and/or by text. The lead moves to Contacted when one of them went out.
+     * No follow-up emails (there is no address to send them to).
+     */
+    private function deliverWithoutEmail(Person $person, $lead, string $url, bool $withSms, bool $withYelp): array
+    {
+        $channels = [];
+        $sent = false;
+
+        if ($withYelp && YelpMessageStore::sourceLeadId($lead)) {
+            $status = $this->sendInYelpChat($person, $lead, $url);
+            $channels[] = $status === 'sent' ? 'in the Yelp chat' : "Yelp chat: {$status}";
+            $sent = $sent || $status === 'sent';
+        }
+
+        if ($withSms) {
+            $sms = $this->sms->send($person, $this->email->smsText($person, $lead, $url), $lead);
+            $channels[] = match ($sms['status'] ?? 'failed') {
+                'sent' => 'by SMS ('.($sms['to'] ?? '').')',
+                'blocked' => 'SMS blocked by the guard',
+                'skipped' => 'no SMS (no usable phone number)',
+                default => 'SMS failed',
+            };
+            $sent = $sent || ($sms['status'] ?? null) === 'sent';
+        }
+
+        if ($sent) {
+            try {
+                $this->stages->linkSent($person, $lead);
+            } catch (Throwable $exception) {
+                Log::error('Booking link sent, but the lead could not be moved to Contacted.', ['person_id' => $person->id, 'error' => $exception->getMessage()]);
+            }
+        }
+
+        $summary = implode(', ', $channels ?: ['no channel']);
+
+        PipelineEvents::record($sent ? 'link_sent' : 'automation_failed', ($sent ? 'Sent the booking link to ' : 'Booking link not delivered to ').PipelineEvents::name($person)." (no email address): {$summary}", [
+            'url' => $url, 'email' => ['status' => 'none'], 'channels' => $channels,
+        ], $lead, $person);
+
+        return $sent
+            ? ['status' => 'sent', 'reason' => 'booking link sent without email', 'url' => $url]
+            : ['status' => 'failed', 'reason' => "the link was created but not delivered ({$summary})", 'url' => $url];
+    }
+
+    /**
+     * Times for a contact and a booking link with them (for a customer who
+     * wrote before being offered any: Support\Ai\ReplyBookingEngine). Times in
+     * date order. Nothing is sent here.
+     *
+     * @return array{status: string, reason?: string, url?: string, times?: array, link_id?: int}
+     *               status: ok | out_of_area | no_times | failed
+     */
+    public function offerTimes(Person $person, $lead): array
+    {
+        if (! ServiceHealth::hasKey('calcom')) {
+            ServiceHealth::noKey('calcom');
+
+            return ['status' => 'failed', 'reason' => 'Cal.com has no API key'];
+        }
+
+        $timezone = config('slot_finder.timezone');
+
+        try {
+            $suggested = $this->slots->suggestForPerson($person, null, CarbonImmutable::now($timezone), $lead ? $this->workerService($lead) : null);
+        } catch (Throwable $exception) {
+            return ['status' => 'failed', 'reason' => $exception->getMessage()];
+        }
+
+        $status = $suggested['status'] ?? 'ERROR';
+        $slotWorkers = collect($suggested['options'] ?? [])->mapWithKeys(fn ($option) => [$option['value'] => (int) $option['worker_id']])->all();
+
+        if ($status !== SlotSuggestionService::OK || ! $slotWorkers) {
+            return match ($status) {
+                SlotSuggestionService::OUT_OF_AREA => ['status' => 'out_of_area', 'reason' => 'the address is outside the service area'],
+                SlotSuggestionService::NO_LOCATION => ['status' => 'no_times', 'reason' => 'the address could not be found on the map'],
+                SlotSuggestionService::NO_STAFF => ['status' => 'no_times', 'reason' => 'no active worker can do this service'],
+                default => ['status' => 'no_times', 'reason' => 'no free time for any worker in the search window'],
+            };
+        }
+
+        ksort($slotWorkers);
+
+        PipelineEvents::record('times_suggested', 'Suggested '.PipelineEvents::slotsText($slotWorkers, $timezone).' for '.PipelineEvents::name($person), [
+            'times' => $slotWorkers,
+            'timezone' => $timezone,
+        ], $lead, $person);
+
+        try {
+            $url = $this->createLink($person, $slotWorkers, $timezone, $this->links->askableCodes($person), $lead?->id ? (int) $lead->id : null);
+        } catch (CalcomApiException $exception) {
+            return ['status' => 'failed', 'reason' => $exception->getMessage()];
+        }
+
+        return ['status' => 'ok', 'url' => $url, 'times' => $slotWorkers, 'link_id' => (int) $this->links->lastLinkId];
     }
 
     public function lastLinkId(): ?int
@@ -187,9 +287,16 @@ final class BookingLinkSender
         $to = BookingLinkGuard::recipientFor($person);
 
         if (! $to) {
-            return BookingLinkGuard::personEmails($person)
-                ? $this->outcome('blocked', 'the Cal.com guard is on and the contact has no test recipient address', $lead, $person)
-                : $this->outcome('skipped', 'the contact has no email address', $lead, $person);
+            if (BookingLinkGuard::personEmails($person)) {
+                return $this->outcome('blocked', 'the Cal.com guard is on and the contact has no test recipient address', $lead, $person);
+            }
+
+            // No email address: still send it where the customer can get it (Yelp chat, text).
+            $otherChannel = ($withYelp && YelpMessageStore::sourceLeadId($lead)) || ($withSms && $this->sms->numberFor($person));
+
+            if (! $otherChannel) {
+                return $this->outcome('skipped', 'the contact has no email address (and no Yelp chat or phone number to use instead)', $lead, $person);
+            }
         }
 
         if (BookingLinkGuard::singleTestAttempt() && Cache::has('calcom.test-email.sent')) {
@@ -229,6 +336,11 @@ final class BookingLinkSender
             ], $lead, $person);
 
             $url = $this->createLink($person, $slotWorkers, $timezone, $this->links->askableCodes($person), (int) $lead->id);
+
+            if (! $to) {
+                return $this->deliverWithoutEmail($person, $lead, $url, $withSms, $withYelp);
+            }
+
             $data = $this->email->data($person, $lead, $timezone, array_keys($slotWorkers), $url);
             $result = $this->deliver($person, $lead, $to, $url, $data, $withSms);
 
