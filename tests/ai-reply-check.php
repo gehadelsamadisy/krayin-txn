@@ -299,6 +299,21 @@ try {
     $check('"Offer times to a customer who writes first" off -> nothing is offered', ! DB::table('calcom_booking_links')->where('lead_id', $offLead->id)->exists());
     config(['automation.ai.offer_times' => true]);
 
+    // A Yelp-chat message while "Send automatic replies in the Yelp chat" is off:
+    // the answer goes by email to the contact (for Yelp that is the relay address).
+    config(['automation.yelp.enabled' => true, 'automation.yelp.auto_replies' => false]);
+    [$yelpPerson, $yelpLead] = $firstContact('Yelp Chat');
+    $mailCount = $mails()->count();
+    app(ReplyBookingEngine::class)->handle([
+        'channel' => 'yelp', 'leadId' => $yelpLead->id, 'personId' => $yelpPerson->id, 'text' => 'Hi, are you free this week?', 'ref' => ['source_lead_id' => 'aicheck-yelp-1'],
+    ]);
+    $yelpAnswer = $mails()->slice($mailCount)->last();
+    $check('Yelp message, automatic Yelp replies off -> the times go by email, nothing in the Yelp chat',
+        $yelpAnswer && str_contains((string) $yelpAnswer->getTextBody(), '1)')
+        && ! DB::table('txn_events')->where('lead_id', $yelpLead->id)->where('event', 'like', 'yelp_reply%')->exists(),
+        DB::table('txn_events')->where('lead_id', $yelpLead->id)->pluck('summary')->implode(' | '));
+    config(['automation.yelp.enabled' => false]);
+
     // -----------------------------------------------------------------
     $section = 'Safety';
     $unexpected = Http::recorded()->map(fn ($pair) => $pair[0]->url())->reject(fn ($url) => preg_match('/openai\.com|cal\.com|geocod\.io/', $url))->values();

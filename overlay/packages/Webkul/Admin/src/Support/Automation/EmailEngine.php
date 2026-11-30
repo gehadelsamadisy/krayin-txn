@@ -72,7 +72,7 @@ final class EmailEngine
             return;
         }
 
-        $outcome = PipelineEvents::as('Automation', 'automation', fn () => $this->sender->sendAutomatic($lead, Automation::rule('sms.booking_link'), Automation::rule('yelp.booking_link')));
+        $outcome = PipelineEvents::as('Automation', 'automation', fn () => $this->sender->sendAutomatic($lead, Automation::rule('sms.booking_link'), Automation::rule('yelp.auto_replies')));
 
         PipelineEvents::as('Automation', 'automation', fn () => match ($outcome['status']) {
             'out_of_area' => $this->staff->notify('out_of_area', "Out of area: {$title}", "No booking link was sent to {$name}: {$outcome['reason']}.", $lead, $person),

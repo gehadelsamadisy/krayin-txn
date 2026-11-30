@@ -4,6 +4,7 @@ namespace Webkul\Admin\Support\Contact;
 
 use Carbon\CarbonImmutable;
 use Throwable;
+use Webkul\Admin\Support\Automation\Automation;
 use Webkul\Contact\Models\Person;
 
 /**
@@ -73,8 +74,9 @@ final class AppointmentNotifier
             $channels[] = 'SMS failed: '.$exception->getMessage();
         }
 
-        // Yelp chat
-        $yelpId = $lead ? YelpMessageStore::sourceLeadId($lead) : null;
+        // Yelp chat: only while "Send automatic replies in the Yelp chat" is on
+        // (off: the email above already reaches their Yelp inbox).
+        $yelpId = $lead && Automation::rule('yelp.auto_replies') ? YelpMessageStore::sourceLeadId($lead) : null;
 
         if ($yelpId) {
             try {

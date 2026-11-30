@@ -63,12 +63,14 @@ return [
         'reply_hook' => env('YELP_REPLY_HOOK'),
         'test_lead_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('YELP_TEST_LEAD_IDS', ''))))),
 
-        // With the automatic booking link (Email engine), also send it in the
-        // customer's Yelp chat (Yelp leads only; needs Yelp replies on, and the
-        // Yelp reply guard still applies). Used while Yelp messages is on.
-        // Off by default: a Yelp lead's email address is Yelp's relay, so the
-        // booking-link email already shows up in their Yelp inbox.
-        'booking_link' => false,
+        // Automatic messages in the customer's Yelp chat: the booking link
+        // (Email engine), the AI's answers to replies, and the notice when
+        // staff move or cancel a visit. Off by default: they go by email
+        // instead (a Yelp lead's address is Yelp's relay, so the email shows
+        // up in their Yelp inbox anyway). Replies typed in Krayin's Yelp chat
+        // are never affected (they follow reply_enabled only). When on: needs
+        // Yelp replies on, and the Yelp reply guard still applies.
+        'auto_replies' => false,
 
         // Leads > Yelp messages shows new messages the moment they arrive: the
         // page keeps one connection open (server-sent events) and Krayin sends

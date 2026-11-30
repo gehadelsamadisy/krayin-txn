@@ -5,6 +5,8 @@ namespace Webkul\Admin\Support\Ai;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
+use Webkul\Admin\Support\Automation\Automation;
+use Webkul\Admin\Support\Contact\BookingLinkGuard;
 use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Admin\Support\Contact\ServiceHealth;
 use Webkul\Admin\Support\Contact\SmsSender;
@@ -18,6 +20,10 @@ use Webkul\Email\Models\Email;
  * (SmsSender), email guard (the MessageSending listener). An email answer is
  * a reply in the customer's thread and is kept in Mail > Sent.
  *
+ * A Yelp reply is answered by email while "Send automatic replies in the
+ * Yelp chat" is off (the customer's address is Yelp's relay, so it lands in
+ * their Yelp inbox).
+ *
  * $ref: yelp  {source_lead_id}
  *       sms   {number}
  *       email {email_id, from, subject, message_id}
@@ -30,7 +36,20 @@ final class ReplyResponder
 
     public function send(string $channel, array $ref, string $text, $person, $lead): array
     {
-        $result = match ($channel) {
+        $result = null;
+
+        if ($channel === 'yelp' && ! Automation::rule('yelp.auto_replies')) {
+            $to = $person instanceof \Webkul\Contact\Models\Person ? (BookingLinkGuard::personEmails($person)[0] ?? null) : null;
+
+            if ($to) {
+                $channel = 'email';
+                $ref = ['from' => $to, 'subject' => 'Your appointment'];
+            } else {
+                $result = ['status' => 'failed', 'detail' => 'automatic replies in the Yelp chat are off and the contact has no email address'];
+            }
+        }
+
+        $result ??= match ($channel) {
             'yelp' => $this->yelp($ref, $text),
             'sms' => $this->sms($ref, $text, $person, $lead),
             'email' => $this->email($ref, $text, $person, $lead),
