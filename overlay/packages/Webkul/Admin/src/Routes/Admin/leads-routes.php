@@ -50,8 +50,8 @@ Route::controller(\Webkul\Admin\Http\Controllers\Lead\WaitingController::class)-
 // Leads > Yelp messages: Yelp chats saved from Zapier (lead database, yelp_message).
 Route::get('leads/yelp-messages', [\Webkul\Admin\Http\Controllers\Lead\YelpMessagesController::class, 'index'])->name('admin.leads.yelp_messages');
 
-// The page asks this every few seconds; it reloads its lists only when the answer changes.
-Route::get('leads/yelp-messages/state', [\Webkul\Admin\Http\Controllers\Lead\YelpMessagesController::class, 'state'])->name('admin.leads.yelp_messages.state');
+// The page's live connection: new messages are pushed to it as they arrive (server-sent events).
+Route::get('leads/yelp-messages/stream', [\Webkul\Admin\Http\Controllers\Lead\YelpMessagesController::class, 'stream'])->name('admin.leads.yelp_messages.stream');
 // A reply typed under a Yelp chat (YelpReplySender -> the reply Zap).
 Route::post('leads/yelp-messages/{chat}/reply', [\Webkul\Admin\Http\Controllers\Lead\YelpMessagesController::class, 'reply'])->name('admin.leads.yelp_messages.reply');
 

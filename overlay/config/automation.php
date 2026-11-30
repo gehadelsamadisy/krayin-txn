@@ -63,9 +63,14 @@ return [
         'reply_hook' => env('YELP_REPLY_HOOK'),
         'test_lead_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('YELP_TEST_LEAD_IDS', ''))))),
 
-        // Leads > Yelp messages checks for new messages this often (seconds) and
-        // shows them without a reload. 0 = off (reload the page by hand).
-        'refresh_seconds' => 15,
+        // Leads > Yelp messages shows new messages the moment they arrive: the
+        // page keeps one connection open (server-sent events) and Krayin sends
+        // a notice down it when a message is saved. Off = reload by hand.
+        'live_updates' => true,
+
+        // One connection is closed after this many seconds and the browser
+        // reconnects by itself (frees the web worker now and then).
+        'stream_seconds' => 120,
     ],
 
     // Email replies (Support\Replies\EmailReplyImporter): every few minutes

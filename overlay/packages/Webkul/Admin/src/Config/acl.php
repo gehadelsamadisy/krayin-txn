@@ -59,7 +59,7 @@ return [
         // Top-level so it can be a sidebar item (menu keys match these keys).
         'key' => 'yelp_messages',
         'name' => 'Yelp messages',
-        'route' => ['admin.leads.yelp_messages', 'admin.leads.yelp_messages.state'],
+        'route' => ['admin.leads.yelp_messages', 'admin.leads.yelp_messages.stream'],
         'sort' => 2.3,
     ], [
         // TXN: typing replies under a Yelp chat (sent through the reply Zap).

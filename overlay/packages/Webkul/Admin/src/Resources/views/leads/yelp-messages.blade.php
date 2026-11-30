@@ -37,18 +37,18 @@
     @endphp
 
     @php
-        $refreshEvery = (int) config('automation.yelp.refresh_seconds', 15);
+        $liveOn = (bool) config('automation.yelp.live_updates', true);
     @endphp
 
-    <div v-pre class="flex flex-col gap-4" id="yc-page" data-state-url="{{ route('admin.leads.yelp_messages.state') }}" data-every="{{ $refreshEvery > 0 ? max(5, $refreshEvery) : 0 }}">
+    <div v-pre class="flex flex-col gap-4" id="yc-page" data-stream-url="{{ $liveOn ? route('admin.leads.yelp_messages.stream') : '' }}">
         <div class="tc tc-top">
             <span class="tc-top-icon">@include('admin::settings.txn.partials.icon', ['name' => 'message', 'size' => 22])</span>
             <div class="tc-top-text">
                 <span class="tc-crumb">Leads</span>
                 <h1>Yelp messages</h1>
                 <p>Every message in the Yelp chats, the customer's and ours, as Zapier delivers them (a few minutes after they are sent). Reply under the chat: it goes to the customer's Yelp inbox through Zapier.
-                    @if ($refreshEvery > 0)
-                        <span class="yc-live" id="yc-live" title="New messages appear here without reloading (every {{ max(5, $refreshEvery) }} s). Settings > TXN Settings > Automation > Yelp messages.">● Live</span>
+                    @if ($liveOn)
+                        <span class="yc-live is-off" id="yc-live" title="New messages appear here the moment they arrive. Settings > TXN Settings > Automation > Yelp messages.">● Connecting…</span>
                     @endif
                 </p>
             </div>
@@ -207,97 +207,140 @@
 
     @pushOnce('scripts')
         <script>
-            // Leads > Yelp messages refreshes itself: every few seconds it asks for the messages'
-            // fingerprint (YelpMessagesController::state) and, only when that changed, reloads this
-            // page in the background and swaps in the tabs, the conversation list and the open chat.
-            // The reply box is never touched, so typed text stays. Paused while the tab is hidden.
+            // Leads > Yelp messages shows new messages the moment they arrive. The page keeps one
+            // live connection (server-sent events, YelpMessagesController::stream); when Krayin saves
+            // a message it sends "update" down it, and the page swaps in the tabs, the conversation
+            // list and the open chat. The reply box is never touched, so typed text stays. The
+            // connection closes while the tab is hidden (frees Krayin's worker) and reopens on return.
             (() => {
                 const start = () => {
                     const root = document.getElementById('yc-page');
-                    const every = root ? Number(root.dataset.every || 0) : 0;
+                    const url = root ? root.dataset.streamUrl : '';
 
-                    if (!root || !every) {
+                    if (!root || !url || !window.EventSource) {
                         return;
                     }
 
                     const live = document.getElementById('yc-live');
                     const parts = ['yc-tabs', 'yc-conversations', 'yc-thread-wrap'];
-                    const headers = { 'X-Requested-With': 'XMLHttpRequest' };
-                    let stamp = null;
+                    let source = null;
+                    let version = null;
                     let busy = false;
+                    let again = false;
 
-                    const getStamp = async () => {
-                        const response = await fetch(root.dataset.stateUrl, { headers: { ...headers, Accept: 'application/json' }, credentials: 'same-origin' });
-
-                        return response.ok ? ((await response.json()).stamp || null) : null;
-                    };
-
-                    const reload = async () => {
-                        const response = await fetch(window.location.href, { headers, credentials: 'same-origin' });
-
-                        if (!response.ok) {
+                    const show = (state) => {
+                        if (!live) {
                             return;
                         }
 
-                        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-
-                        parts.forEach((id) => {
-                            const current = document.getElementById(id);
-                            const fresh = page.getElementById(id);
-
-                            if (!current || !fresh || current.innerHTML === fresh.innerHTML) {
-                                return;
-                            }
-
-                            // Keep where the chat was scrolled to.
-                            const thread = current.querySelector('.yc-thread');
-                            const scroll = thread ? thread.scrollTop : 0;
-                            current.innerHTML = fresh.innerHTML;
-                            const newThread = current.querySelector('.yc-thread');
-
-                            if (newThread) {
-                                newThread.scrollTop = scroll;
-                            }
-                        });
+                        const labels = { on: '● Live', connecting: '● Connecting…', paused: '● Paused (tab hidden)' };
+                        live.className = state === 'on' ? 'yc-live' : 'yc-live is-off';
+                        live.textContent = labels[state];
                     };
 
-                    const tick = async () => {
-                        if (busy || document.hidden) {
+                    // Fetch this page in the background and swap in the parts that changed.
+                    const reload = async () => {
+                        if (busy) {
+                            again = true;
+
                             return;
                         }
 
                         busy = true;
 
                         try {
-                            const now = await getStamp();
+                            const response = await fetch(window.location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
 
-                            if (now && stamp !== null && now !== stamp) {
-                                await reload();
-                                // Opening the chat marks messages read, which changes the fingerprint again.
-                                stamp = (await getStamp()) || now;
-                            } else if (now) {
-                                stamp = now;
-                            }
+                            if (response.ok) {
+                                const page = new DOMParser().parseFromString(await response.text(), 'text/html');
 
-                            if (live) {
-                                live.className = now ? 'yc-live' : 'yc-live is-off';
-                                live.textContent = now ? '● Live' : '● Paused (messages database not reachable)';
+                                parts.forEach((id) => {
+                                    const current = document.getElementById(id);
+                                    const fresh = page.getElementById(id);
+
+                                    if (!current || !fresh || current.innerHTML === fresh.innerHTML) {
+                                        return;
+                                    }
+
+                                    // Keep where the chat was scrolled to.
+                                    const thread = current.querySelector('.yc-thread');
+                                    const scroll = thread ? thread.scrollTop : 0;
+                                    current.innerHTML = fresh.innerHTML;
+                                    const newThread = current.querySelector('.yc-thread');
+
+                                    if (newThread) {
+                                        newThread.scrollTop = scroll;
+                                    }
+                                });
                             }
                         } catch (error) {
-                            if (live) {
-                                live.className = 'yc-live is-off';
-                                live.textContent = '● Offline, retrying';
-                            }
+                            // Network hiccup: the next update brings everything.
                         } finally {
                             busy = false;
+
+                            if (again) {
+                                again = false;
+                                reload();
+                            }
                         }
                     };
 
-                    tick();
-                    setInterval(tick, every * 1000);
-                    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); } });
-                };
+                    const versionOf = (event) => {
+                        try {
+                            return JSON.parse(event.data).version || null;
+                        } catch (error) {
+                            return null;
+                        }
+                    };
 
+                    const open = () => {
+                        if (source) {
+                            return;
+                        }
+
+                        show('connecting');
+                        source = new EventSource(url, { withCredentials: true });
+
+                        // (Re)connected: catch up on anything that arrived while it was closed.
+                        source.addEventListener('ready', (event) => {
+                            const now = versionOf(event);
+                            show('on');
+
+                            if (version !== null && now !== version) {
+                                reload();
+                            }
+
+                            version = now;
+                        });
+
+                        source.addEventListener('update', (event) => {
+                            version = versionOf(event);
+                            reload();
+                        });
+
+                        // The browser reconnects by itself after "bye" or a dropped connection.
+                        source.onerror = () => show('connecting');
+                    };
+
+                    const close = () => {
+                        if (source) {
+                            source.close();
+                            source = null;
+                        }
+                    };
+
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.hidden) {
+                            close();
+                            show('paused');
+                        } else {
+                            open();
+                        }
+                    });
+
+                    window.addEventListener('pagehide', close);
+                    open();
+                };
                 if (document.readyState === 'complete') { setTimeout(start, 0); } else { window.addEventListener('load', () => setTimeout(start, 0)); }
             })();
         </script>

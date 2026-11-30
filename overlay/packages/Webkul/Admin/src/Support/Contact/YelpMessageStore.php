@@ -49,18 +49,26 @@ final class YelpMessageStore
      *
      * @param  array{source_lead_id: string, event_id: string, user_type: ?string, user_name: ?string, text: ?string, attachment_url: ?string, attachment_text: ?string, time: ?string}  $message
      */
-    /**
-     * A short fingerprint of the messages: it changes when a message arrives,
-     * is read or a reply's status changes (Leads > Yelp messages refreshes
-     * itself when it does). One small aggregate query.
-     */
-    public function stamp(): string
-    {
-        $row = $this->table()
-            ->selectRaw("COUNT(*) AS n, MAX(id) AS last_id, MAX(read_at) AS last_read, SUM(CHAR_LENGTH(COALESCE(raw_payload, ''))) AS payload, SUM(read_at IS NULL) AS unread")
-            ->first();
+    private const VERSION_KEY = 'txn.yelp_messages.version';
 
-        return md5(json_encode($row));
+    /**
+     * Changes whenever a message is saved, read, or a reply's status changes.
+     * The live connection of Leads > Yelp messages (YelpMessagesController::stream)
+     * watches it and tells the page at once. Kept in Krayin's cache (shared by
+     * every web process), so watching it costs no database query.
+     */
+    public static function version(): string
+    {
+        return (string) \Illuminate\Support\Facades\Cache::get(self::VERSION_KEY, '0');
+    }
+
+    public static function touch(): void
+    {
+        try {
+            \Illuminate\Support\Facades\Cache::forever(self::VERSION_KEY, uniqid('', true));
+        } catch (Throwable) {
+            // A cache problem must never stop a message from being saved.
+        }
     }
 
     /**
@@ -107,6 +115,8 @@ final class YelpMessageStore
                 ]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
 
+            self::touch();
+
             return 'matched';
         }
 
@@ -133,6 +143,8 @@ final class YelpMessageStore
             throw $exception;
         }
 
+        self::touch();
+
         return 'stored';
     }
 
@@ -146,7 +158,7 @@ final class YelpMessageStore
     {
         $now = now('UTC')->format('Y-m-d H:i:s');
 
-        return (int) $this->table()->insertGetId([
+        $id = (int) $this->table()->insertGetId([
             'source_lead_id' => mb_substr($sourceLeadId, 0, 255),
             'event_id' => 'krayin-'.$requestId,
             'user_type' => 'BIZ',
@@ -157,6 +169,10 @@ final class YelpMessageStore
             'raw_payload' => json_encode(['source' => 'krayin', 'request_id' => $requestId, 'status' => 'sending'] + $krayin, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'received_at' => $now,
         ]);
+
+        self::touch();
+
+        return $id;
     }
 
     /** Merges $changes into a Krayin reply's raw_payload (its status, error). */
@@ -168,6 +184,7 @@ final class YelpMessageStore
             $this->table()->where('id', $id)->update([
                 'raw_payload' => json_encode(array_merge(self::krayinPart($row), $changes), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
+            self::touch();
         }
     }
 
@@ -235,7 +252,10 @@ final class YelpMessageStore
     /** Marks the customer's messages of one Yelp lead as read. */
     public function markRead(string $sourceLeadId): void
     {
-        $this->table()->where('source_lead_id', $sourceLeadId)->whereNull('read_at')->update(['read_at' => now('UTC')]);
+        // Only a real change is announced (opening an already-read chat changes nothing).
+        if ($this->table()->where('source_lead_id', $sourceLeadId)->whereNull('read_at')->update(['read_at' => now('UTC')]) > 0) {
+            self::touch();
+        }
     }
 
     /**

@@ -35,17 +35,65 @@ class YelpMessagesController extends Controller
     }
 
     /**
-     * GET leads/yelp-messages/state (permission yelp_messages): the messages'
-     * fingerprint. The page asks every few seconds and reloads its lists only
-     * when this changes. {stamp} or {stamp: null} when the database is down.
+     * GET leads/yelp-messages/stream (permission yelp_messages): the live
+     * connection of Leads > Yelp messages (server-sent events). It sends
+     * "update" the moment a message is saved, read or a reply's status changes
+     * (YelpMessageStore::touch), and a heartbeat every 15 s so proxies keep it
+     * open. After automation.yelp.stream_seconds it says "bye" and the browser
+     * reconnects by itself. It reads only the cache marker: no database query.
      */
-    public function state(YelpMessageStore $store): \Illuminate\Http\JsonResponse
+    public function stream(): \Symfony\Component\HttpFoundation\StreamedResponse
     {
-        try {
-            return response()->json(['stamp' => ServiceHealth::hasKey('msg_db') ? $store->stamp() : null]);
-        } catch (Throwable) {
-            return response()->json(['stamp' => null]);
-        }
+        $seconds = max(0, (int) config('automation.yelp.stream_seconds', 120));
+
+        return response()->stream(function () use ($seconds) {
+            @set_time_limit($seconds + 30);
+
+            // Send each line at once (a check script keeps its own buffer).
+            if (! app()->runningInConsole()) {
+                while (ob_get_level() > 0) {
+                    @ob_end_flush();
+                }
+            }
+
+            $send = function (string $text) {
+                echo $text;
+
+                if (! app()->runningInConsole()) {
+                    @flush();
+                }
+            };
+
+            $version = YelpMessageStore::version();
+            $send("retry: 2000\nevent: ready\ndata: ".json_encode(['version' => $version])."\n\n");
+
+            $until = microtime(true) + $seconds;
+            $beat = microtime(true);
+
+            while (microtime(true) < $until) {
+                if (connection_aborted()) {
+                    return;
+                }
+
+                usleep(500000);
+                $now = YelpMessageStore::version();
+
+                if ($now !== $version) {
+                    $version = $now;
+                    $send("event: update\ndata: ".json_encode(['version' => $now])."\n\n");
+                    $beat = microtime(true);
+                } elseif (microtime(true) - $beat >= 15) {
+                    $send(": still here\n\n");
+                    $beat = microtime(true);
+                }
+            }
+
+            $send("event: bye\ndata: {}\n\n");
+        }, 200, [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache, no-transform',
+            'X-Accel-Buffering' => 'no',
+        ]);
     }
 
     public function index(Request $request, YelpMessageStore $store): View

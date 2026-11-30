@@ -214,15 +214,9 @@
                                 placeholder="{{ $yelpHookStatus['source'] === 'none' ? 'Not set: paste the https://hooks.zapier.com/... address' : 'Set ('.$yelpHookStatus['ends'].'): leave empty to keep it' }}" @disabled(! $canEdit)>
                             <p class="tc-help">Kept secret: anyone with this address could make the Zap write in Yelp.</p>
                         </div>
-                        <div class="tc-field">
-                            <label for="f-yelp-refresh" class="tc-label">{{ $fields['automation.yelp.refresh_seconds'][2] }}</label>
-                            <div class="tc-unit">
-                                <input id="f-yelp-refresh" type="number" min="0" max="600" name="{{ $inputNames['automation.yelp.refresh_seconds'] }}" value="{{ $values['automation.yelp.refresh_seconds'] }}" class="tc-input" @disabled(! $canEdit)>
-                                <span>seconds</span>
-                            </div>
-                            <p class="tc-help">New messages appear on Leads &gt; Yelp messages without reloading. 0 = off; at least 5 is used.</p>
-                        </div>
                     </div>
+
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.yelp.live_updates', 'switchLabel' => 'Show new messages live on Leads > Yelp messages (the page updates the moment a message arrives)'])
 
                     <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])
                         <span>The reply Zap: trigger <strong>Webhooks by Zapier &gt; Catch Hook</strong> (copy its address here), action <strong>Yelp Leads</strong> send-message, with the Yelp lead ID = <strong>lead_id</strong> and the message = <strong>text</strong>. Krayin also sends <strong>request_id</strong>, <strong>sent_by</strong> and <strong>sent_at</strong>. The reply shows in the chat at once and is marked "Seen in Yelp" when the New Message Zap brings it back. While the <strong>Yelp reply guard</strong> is on (Safety), only the allowed test chats can get a reply.</span>

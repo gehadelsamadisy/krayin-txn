@@ -220,23 +220,35 @@ try {
     $check('... a Yelp lead not in Krayin is marked', str_contains($html, 'No lead in Krayin'));
     $check('Opening the chat marks it read', $store->conversations()->firstWhere('source_lead_id', 'ychk-1')->unread === 0 && $store->unreadCount() === 1);
 
-    // Live refresh: the page asks admin.leads.yelp_messages.state and reloads its lists when the fingerprint changes.
-    $stateOf = function () use ($kernel) {
-        $request = Request::create(route('admin.leads.yelp_messages.state', [], false), 'GET');
-        $request->headers->set('Accept', 'application/json');
-        app()->instance('request', $request);
-
-        return json_decode((string) $kernel->handle($request)->getContent(), true)['stamp'] ?? null;
-    };
-    $check('Live refresh: the page has the refresh markers (page, tabs, list, chat)', str_contains($html, 'id="yc-page"') && str_contains($html, 'data-state-url=')
-        && str_contains($html, 'id="yc-tabs"') && str_contains($html, 'id="yc-conversations"') && str_contains($html, 'id="yc-thread-wrap"'));
-    $stampBefore = $stateOf();
-    $check('Live refresh: the state address answers with a fingerprint', is_string($stampBefore) && strlen($stampBefore) === 32, var_export($stampBefore, true));
-    $check('... unchanged when nothing happened', $stateOf() === $stampBefore);
-    $store->store(['source_lead_id' => 'ychk-1', 'event_id' => 'ev-live-check', 'user_type' => 'CONSUMER', 'user_name' => 'Yelp Check Customer', 'text' => 'Live refresh check', 'time' => now()->toIso8601String()], []);
-    $check('... changes when a message arrives', $stateOf() !== $stampBefore);
+    // Live updates: the page keeps a connection to admin.leads.yelp_messages.stream (server-sent
+    // events); Krayin sends "update" down it when a message is saved, read or a reply changes.
+    $check('Live updates: the page has the live connection address and the parts it updates', str_contains($html, 'id="yc-page"') && str_contains($html, 'data-stream-url="http')
+        && str_contains($html, 'id="yc-tabs"') && str_contains($html, 'id="yc-conversations"') && str_contains($html, 'id="yc-thread-wrap"') && str_contains($html, 'id="yc-live"'));
+    $versionBefore = YelpMessageStore::version();
+    $store->store(['source_lead_id' => 'ychk-1', 'event_id' => 'ev-live-check', 'user_type' => 'CONSUMER', 'user_name' => 'Yelp Check Customer', 'text' => 'Live update check', 'time' => now()->toIso8601String()], []);
+    $versionAfterMessage = YelpMessageStore::version();
+    $check('... a new message changes the marker the connection watches', $versionAfterMessage !== $versionBefore);
+    $store->markRead('ychk-1');
+    $versionAfterRead = YelpMessageStore::version();
+    $check('... reading it changes the marker too (unread counts update)', $versionAfterRead !== $versionAfterMessage);
+    $store->markRead('ychk-1');
+    $check('... opening an already-read chat does not (no endless updates)', YelpMessageStore::version() === $versionAfterRead);
     $msgs()->where('event_id', 'ev-live-check')->delete();
-    $check('... and back when it is gone (the next checks see the same messages)', $stateOf() === $stampBefore);
+
+    config(['automation.yelp.stream_seconds' => 0]);
+    $streamRequest = Request::create(route('admin.leads.yelp_messages.stream', [], false), 'GET');
+    app()->instance('request', $streamRequest);
+    $streamResponse = $kernel->handle($streamRequest);
+    ob_start();
+    $streamResponse->sendContent();
+    $streamText = (string) ob_get_clean();
+    $check('... the live connection answers as an event stream', $streamResponse->getStatusCode() === 200
+        && str_starts_with((string) $streamResponse->headers->get('Content-Type'), 'text/event-stream'), 'HTTP '.$streamResponse->getStatusCode().' '.$streamResponse->headers->get('Content-Type'));
+    $check('... says "ready" with the marker, then "bye" so the browser reconnects', str_contains($streamText, 'event: ready') && str_contains($streamText, json_encode(['version' => YelpMessageStore::version()]))
+        && str_contains($streamText, 'event: bye') && str_contains($streamText, 'retry: 2000'), mb_substr($streamText, 0, 200));
+    config(['automation.yelp.live_updates' => false]);
+    $check('... switched off: no live connection on the page', ! str_contains($page('admin.leads.yelp_messages', ['chat' => 'ychk-1']), 'data-stream-url="http'));
+    config(['automation.yelp.live_updates' => true]);
 
     $leadHtml = $page('admin.leads.view', ['id' => $lead->id]);
     $check('Lead page: "Yelp messages" card with the chat', str_contains($leadHtml, 'Yelp messages') && str_contains($leadHtml, 'Yes, Tuesday 11 AM works.'));
