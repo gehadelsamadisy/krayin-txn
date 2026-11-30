@@ -43,6 +43,9 @@ final class SlotSuggestionService
     /** Road drive minutes for the current request, "lat,lon|lat,lon" => minutes. */
     private array $roadMinutes = [];
 
+    /** Who works when (hours, holidays, changed days, time off). */
+    private ?WorkerAvailability $availability = null;
+
     /**
      * Times for a Krayin person. $addressOverride (any "street, city, TX zip"
      * or a ZIP) replaces the person's address, for testing.
@@ -96,13 +99,7 @@ final class SlotSuggestionService
             return ['status' => self::NO_STAFF] + $result;
         }
 
-        $scheduleSettings = WorkerScheduleSetting::query()->find(1);
-        $defaultWorkHours = $scheduleSettings?->default_work_hours
-            ?? config('slot_finder.default_work_hours');
-        $holidays = collect($scheduleSettings?->holidays ?? [])
-            ->pluck('date')
-            ->filter()
-            ->all();
+        $this->availability = new WorkerAvailability($this->timezone());
         $bookings = $this->loadBookings($now);
         $this->loadRoadTimes($point, $workers->all(), $bookings);
 
@@ -113,7 +110,7 @@ final class SlotSuggestionService
         $pool = [];
 
         foreach ($this->workersByArea($point, $workers->all(), $bookings, $now) as $entry) {
-            $ranked = $this->scoredOptions($point, $entry['worker'], $bookings, $now, $defaultWorkHours, $holidays);
+            $ranked = $this->scoredOptions($point, $entry['worker'], $bookings, $now);
             $onTime = array_filter($ranked, fn ($option) => ! $option['late']);
             $candidates[] = $entry + [
                 'on_time' => (bool) $onTime,
@@ -198,6 +195,7 @@ final class SlotSuggestionService
                 'priority' => (int) $worker->priority,
                 'active' => (bool) $worker->is_active,
                 'work_hours' => $worker->work_hours ?? [],
+                'slot_times' => $worker->slot_times ?? [],
                 'max_visits_per_day' => $worker->max_visits_per_day,
                 'services' => $worker->services ?? [],
                 'calendar_color' => $worker->calendar_color,
@@ -263,9 +261,7 @@ final class SlotSuggestionService
         array $point,
         array $worker,
         array $bookings,
-        CarbonImmutable $now,
-        array $defaultWorkHours,
-        array $holidays
+        CarbonImmutable $now
     ): array
     {
         $options = [];
@@ -281,7 +277,7 @@ final class SlotSuggestionService
                 continue;
             }
 
-            foreach ($this->slotTimes($worker, $day, $defaultWorkHours, $holidays) as $start) {
+            foreach ($this->slotTimes($worker, $day) as $start) {
                 $option = $this->evaluate($point, $worker, $start, $appointments, $now);
 
                 if ($option) {
@@ -374,72 +370,18 @@ final class SlotSuggestionService
         ];
     }
 
-    /** slot_times whose visit fits inside the worker's work hours that day. */
-    private function slotTimes(
-        array $worker,
-        CarbonImmutable $day,
-        array $defaultWorkHours,
-        array $holidays
-    ): array
+    /**
+     * Slot times the worker offers that day, the whole visit inside their
+     * working hours and not on time off (WorkerAvailability decides).
+     */
+    private function slotTimes(array $worker, CarbonImmutable $day): array
     {
-        if (in_array($day->toDateString(), $holidays, true)) {
-            return [];
-        }
+        $this->availability ??= new WorkerAvailability($this->timezone());
 
-        $workHours = $worker['work_hours'] ?: $defaultWorkHours;
-        $hours = $workHours[$day->dayOfWeekIso] ?? null;
-
-        if (! $hours) {
-            return [];
-        }
-
-        $workStart = $this->at($day, $hours[0]);
-        $workEnd = $this->at($day, $hours[1]);
-        $times = [];
-
-        foreach (config('slot_finder.slot_times') as $time) {
-            $start = $this->at($day, $time);
-            $end = $start->addMinutes(config('slot_finder.visit_minutes'));
-
-            if (
-                $start->gte($workStart)
-                && $end->lte($workEnd)
-                && ! $this->isTimeOff($worker, $day, $start, $end)
-            ) {
-                $times[] = $start;
-            }
-        }
-
-        return $times;
-    }
-
-    private function isTimeOff(
-        array $worker,
-        CarbonImmutable $day,
-        CarbonImmutable $slotStart,
-        CarbonImmutable $slotEnd
-    ): bool {
-        foreach ($worker['time_off'] ?? [] as $timeOff) {
-            if (
-                $day->toDateString() < $timeOff['start_date']
-                || $day->toDateString() > $timeOff['end_date']
-            ) {
-                continue;
-            }
-
-            if (! $timeOff['start_time'] || ! $timeOff['end_time']) {
-                return true;
-            }
-
-            $offStart = $this->at($day, $timeOff['start_time']);
-            $offEnd = $this->at($day, $timeOff['end_time']);
-
-            if ($slotStart->lt($offEnd) && $offStart->lt($slotEnd)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_map(
+            fn (string $time) => $this->at($day, $time),
+            $this->availability->slotTimes($worker, $day, (int) config('slot_finder.visit_minutes'))
+        );
     }
 
     private function locationOf(?array $appointment, array $worker): array

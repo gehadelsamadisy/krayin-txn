@@ -12,6 +12,7 @@
         $weekUrl = fn ($date) => route('admin.contacts.workers.schedule', ['worker' => $worker->id, 'date' => $date->toDateString()]);
         $timeOffTypes = ['annual_leave' => 'Annual leave', 'sick' => 'Sick', 'personal' => 'Personal', 'other' => 'Time off'];
         $canEditTimeOff = bouncer()->hasPermission('contacts.workers.edit');
+        $canBook = bouncer()->hasPermission('appointments.create');
 
         $totalMinutes = ($gridEnd - $gridStart) * 60;
         $minutesOf = fn (string $time) => (int) substr($time, 0, 2) * 60 + (int) substr($time, 3, 2);
@@ -65,9 +66,13 @@
 
                 <a href="{{ route('admin.contacts.workers.routes', ['worker' => $worker->id, 'date' => ($isThisWeek ? $today : $weekStart)->toDateString()]) }}" class="secondary-button">Routes</a>
 
+                @if ($canBook && $worker->is_active)
+                    <a href="{{ route('admin.appointments.create', ['worker' => $worker->id]) }}" class="primary-button" title="Book a customer visit with {{ $worker->name }}">Book appointment</a>
+                @endif
+
                 @if (bouncer()->hasPermission('contacts.workers.edit'))
                     @if ($worker->is_active)
-                        <a href="{{ route('admin.contacts.workers.bookings.create', ['worker' => $worker->id, 'date' => ($isThisWeek ? $today : $weekStart)->toDateString()]) }}" class="primary-button">Book worker</a>
+                        <a href="{{ route('admin.contacts.workers.bookings.create', ['worker' => $worker->id, 'date' => ($isThisWeek ? $today : $weekStart)->toDateString()]) }}" class="secondary-button" title="Block time for other work (no customer)">Block time</a>
                     @endif
                     <a href="{{ route('admin.contacts.workers.edit', $worker->id) }}" class="secondary-button">Edit worker</a>
                 @endif
@@ -112,7 +117,7 @@
                         @php
                             $isToday = $day['date']->isSameDay($today);
                         @endphp
-                        <div @class(['ws-dayhead', 'is-today' => $isToday]) title="{{ $day['hours'] ? 'Works '.$clockOf($day['hours'][0]).' – '.$clockOf($day['hours'][1]) : 'Day off' }}">
+                        <div @class(['ws-dayhead', 'is-today' => $isToday]) title="{{ $day['hours'] ? 'Works '.\Webkul\Admin\Support\Contact\WorkerAvailability::describe($day['hours']) : 'Day off' }}{{ $day['changed'] ? ' (changed hours for this date'.($day['changed']['note'] ? ': '.$day['changed']['note'] : '').')' : '' }}{{ $day['special'] ? ' (company special hours'.($day['special']['note'] ? ': '.$day['special']['note'] : '').')' : '' }}">
                             <div class="ws-daynum">{{ $day['date']->format('j') }}</div>
                             <div class="ws-dayname">{{ $day['date']->format('l') }}</div>
                             @if ($day['holiday'])
@@ -133,6 +138,11 @@
                                     @if (count($day['openSlots'])), {{ count($day['openSlots']) }} open @endif
                                 </div>
                             @endif
+                            @if ($day['changed'])
+                                <div class="ws-daytag">Changed hours</div>
+                            @elseif ($day['special'])
+                                <div class="ws-daytag">Special hours</div>
+                            @endif
                             @if ($day['visits'] || $day['workRouteStops'])
                                 <a class="ws-dayroute" href="{{ route('admin.contacts.workers.routes', ['worker' => $worker->id, 'date' => $day['date']->toDateString()]) }}">Route &rsaquo;</a>
                             @endif
@@ -150,13 +160,13 @@
                             $isToday = $day['date']->isSameDay($today);
                         @endphp
                         <div @class(['ws-col', 'is-today' => $isToday, 'is-past' => $day['date']->lt($today)]) aria-label="{{ $day['date']->format('l, F j') }}: {{ $day['visits'] }} {{ \Illuminate\Support\Str::plural('visit', $day['visits']) }}, {{ $day['workTasks'] }} {{ \Illuminate\Support\Str::plural('work visit', $day['workTasks']) }}, {{ $day['otherBookings'] }} {{ \Illuminate\Support\Str::plural('other booking', $day['otherBookings']) }}">
-                            @if ($day['hours'])
+                            @foreach ($day['hours'] as $window)
                                 @php
-                                    $top = max(0, $pct($minutesOf($day['hours'][0])));
-                                    $bottom = min(100, $pct($minutesOf($day['hours'][1])));
+                                    $top = max(0, $pct($minutesOf($window[0])));
+                                    $bottom = min(100, $pct($minutesOf($window[1])));
                                 @endphp
                                 <div class="ws-work" style="top: {{ $top }}%; height: {{ $bottom - $top }}%"></div>
-                            @endif
+                            @endforeach
 
                             @if ($day['holiday'])
                                 <div class="ws-dayoff"><span>{{ $day['holiday']['name'] ?? 'Company holiday' }}</span></div>
@@ -193,7 +203,11 @@
                                     $top = $pctAt($slot, $day['date']);
                                     $height = config('slot_finder.visit_minutes') / $totalMinutes * 100;
                                 @endphp
-                                <div class="ws-open" style="top: calc({{ $top }}% + 2px); height: calc({{ $height }}% - 4px)" title="Open at {{ $slot->format('g A') }}">Open {{ $slot->format('g A') }}</div>
+                                @if ($canBook)
+                                    <a class="ws-open" href="{{ route('admin.appointments.create', ['worker' => $worker->id, 'date' => $slot->toDateString(), 'time' => $slot->format('H:i')]) }}" style="top: calc({{ $top }}% + 2px); height: calc({{ $height }}% - 4px)" title="Book a customer with {{ $worker->name }} at {{ $slot->format('g A') }}">Open {{ $slot->format('g A') }} · Book</a>
+                                @else
+                                    <div class="ws-open" style="top: calc({{ $top }}% + 2px); height: calc({{ $height }}% - 4px)" title="Open at {{ $slot->format('g A') }}">Open {{ $slot->format('g A') }}</div>
+                                @endif
                             @endforeach
 
                             @foreach ($day['events'] as $event)
@@ -207,7 +221,7 @@
                                     $status = $event['cancelled'] ? 'Cancelled' : ($activity->is_done ? 'Done' : null);
                                 @endphp
                                 <a
-                                    href="{{ route('admin.activities.edit', $activity->id) }}"
+                                    href="{{ $activity->type === 'meeting' && $event['customers']->isNotEmpty() && bouncer()->hasPermission('appointments') ? route('admin.appointments.show', $activity->id) : route('admin.activities.edit', $activity->id) }}"
                                     @class([
                                         'ws-event',
                                         'is-busy' => $busy,

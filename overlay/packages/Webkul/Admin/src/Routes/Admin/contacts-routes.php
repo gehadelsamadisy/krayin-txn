@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Webkul\Admin\Http\Controllers\Contact\AppointmentController;
 use Webkul\Admin\Http\Controllers\Contact\CalcomSyncController;
 use Webkul\Admin\Http\Controllers\Contact\OrganizationController;
 use Webkul\Admin\Http\Controllers\Contact\Persons\ActivityController;
@@ -93,6 +94,8 @@ Route::prefix('contacts')->group(function () {
 
         Route::get('go/routes', 'goRoutes')->name('admin.contacts.workers.go_routes');
 
+        Route::get('check-address', 'checkAddress')->name('admin.contacts.workers.check_address');
+
         Route::post('', 'store')->name('admin.contacts.workers.store');
 
         Route::get('{worker}/bookings/create', 'createBooking')->name('admin.contacts.workers.bookings.create');
@@ -116,5 +119,24 @@ Route::prefix('contacts')->group(function () {
         Route::put('{worker}', 'update')->name('admin.contacts.workers.update');
 
         Route::delete('{worker}', 'destroy')->name('admin.contacts.workers.delete');
+    });
+
+    // Customer appointments booked, moved and cancelled in Krayin (permissions in acl.php: appointments.*).
+    Route::controller(AppointmentController::class)->prefix('appointments')->group(function () {
+        Route::get('book', 'create')->name('admin.appointments.create');
+
+        Route::post('', 'store')->name('admin.appointments.store');
+
+        Route::get('customers', 'customers')->name('admin.appointments.customers');
+
+        Route::get('suggest', 'suggest')->name('admin.appointments.suggest');
+
+        Route::get('check', 'check')->name('admin.appointments.check');
+
+        Route::get('{activity}', 'show')->whereNumber('activity')->name('admin.appointments.show');
+
+        Route::post('{activity}/reschedule', 'reschedule')->whereNumber('activity')->name('admin.appointments.reschedule');
+
+        Route::post('{activity}/cancel', 'cancel')->whereNumber('activity')->name('admin.appointments.cancel');
     });
 });

@@ -94,8 +94,8 @@
                                             <span class="tc-week">
                                                 @foreach ($days as $day => $letter)
                                                     @php
-                                                        $dayHours = $worker->work_hours[$day] ?? null;
-                                                        $dayTitle = $dayNames[$day].': '.($dayHours ? ($dayHours[0] ?? $dayHours['start'] ?? '').'–'.($dayHours[1] ?? $dayHours['end'] ?? '') : 'off');
+                                                        $dayHours = \Webkul\Admin\Support\Contact\WorkerAvailability::normalizeRanges($worker->work_hours[$day] ?? null);
+                                                        $dayTitle = $dayNames[$day].': '.($dayHours ? \Webkul\Admin\Support\Contact\WorkerAvailability::describe($dayHours) : 'off');
                                                     @endphp
                                                     <span class="tc-day {{ $dayHours ? '' : 'is-off' }}" title="{{ $dayTitle }}">{{ $letter }}</span>
                                                 @endforeach

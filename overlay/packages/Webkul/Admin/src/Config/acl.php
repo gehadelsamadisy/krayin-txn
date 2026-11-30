@@ -105,6 +105,29 @@ return [
         'route' => 'admin.contacts.workers.go_routes',
         'sort' => 2.2,
     ], [
+        // TXN: customer appointments made, moved and cancelled in Krayin
+        // (AppointmentController). Moving and cancelling are for admins:
+        // only give those two to the Administrator role.
+        'key' => 'appointments',
+        'name' => 'Appointments',
+        'route' => ['admin.appointments.show', 'admin.appointments.check', 'admin.appointments.suggest', 'admin.appointments.customers'],
+        'sort' => 2.3,
+    ], [
+        'key' => 'appointments.create',
+        'name' => 'Book an appointment',
+        'route' => ['admin.appointments.create', 'admin.appointments.store'],
+        'sort' => 1,
+    ], [
+        'key' => 'appointments.reschedule',
+        'name' => 'Reschedule (admins only)',
+        'route' => ['admin.appointments.reschedule'],
+        'sort' => 2,
+    ], [
+        'key' => 'appointments.cancel',
+        'name' => 'Cancel (admins only)',
+        'route' => ['admin.appointments.cancel'],
+        'sort' => 3,
+    ], [
         'key' => 'quotes',
         'name' => 'admin::app.acl.quotes',
         'route' => 'admin.quotes.index',
@@ -237,7 +260,7 @@ return [
     ], [
         'key' => 'contacts.workers',
         'name' => 'Workers',
-        'route' => ['admin.contacts.workers.index', 'admin.contacts.workers.schedule', 'admin.contacts.workers.routes'],
+        'route' => ['admin.contacts.workers.index', 'admin.contacts.workers.schedule', 'admin.contacts.workers.routes', 'admin.contacts.workers.check_address'],
         'sort' => 3,
     ], [
         'key' => 'contacts.workers.create',

@@ -49,6 +49,32 @@ final class YelpMessageStore
      *
      * @param  array{source_lead_id: string, event_id: string, user_type: ?string, user_name: ?string, text: ?string, attachment_url: ?string, attachment_text: ?string, time: ?string}  $message
      */
+    /**
+     * Is the Zap delivering everything? For the strip on Leads > Yelp
+     * messages: when Zapier last delivered a message, and in the last 30 days
+     * how many came from customers and how many were typed by us in the Yelp
+     * inbox itself (not sent from Krayin). None of the latter while customers
+     * write means the Zap only forwards customer messages.
+     *
+     * @return array{last_received: ?string, customer: int, typed_in_yelp: int}
+     */
+    public function health(): array
+    {
+        $since = now('UTC')->subDays(30)->format('Y-m-d H:i:s');
+        $business = "user_type REGEXP 'biz|business|owner|merchant'";
+
+        return [
+            'last_received' => $this->table()->where('event_id', 'not like', 'krayin-%')->max('received_at'),
+            'customer' => $this->table()->where('received_at', '>=', $since)->whereRaw("NOT ({$business})")->count(),
+            'typed_in_yelp' => $this->table()
+                ->where('received_at', '>=', $since)
+                ->whereRaw($business)
+                ->where('event_id', 'not like', 'krayin-%')
+                ->where(fn ($query) => $query->whereNull('raw_payload')->orWhere('raw_payload', 'not like', '%"source":"krayin"%'))
+                ->count(),
+        ];
+    }
+
     public function store(array $message, array $raw): string
     {
         if ($this->table()->where('event_id', $message['event_id'])->exists()) {

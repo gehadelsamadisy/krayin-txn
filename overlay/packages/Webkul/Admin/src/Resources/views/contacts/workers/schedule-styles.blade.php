@@ -67,6 +67,7 @@
         .ws-dayname { font-size: 13px; font-weight: 600; }
         .ws-daymeta { font-size: 12px; color: var(--ws-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .ws-daymeta.is-off { color: var(--ws-off); }
+        .ws-daytag { grid-column: 2; justify-self: start; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--ws-accent); color: var(--ws-accent); font-size: 10.5px; font-weight: 700; }
         .ws-dayroute { grid-column: 2; font-size: 12px; font-weight: 600; color: var(--ws-accent); justify-self: start; }
         .ws-dayroute:hover { text-decoration: underline; }
 

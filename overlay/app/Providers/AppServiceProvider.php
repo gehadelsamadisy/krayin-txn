@@ -153,6 +153,10 @@ class AppServiceProvider extends ServiceProvider
             ->name('txn.calcom_webhook');
 
         // Pipeline events of this lead / contact (PipelineEvents, Leads > Event log).
+        // Appointments of this lead / contact, with Book (AppointmentController).
+        Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.appointments-card'));
+        Event::listen('admin.contact.persons.view.right.after', fn ($view) => $view->addTemplate('admin::leads.appointments-card'));
+
         Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.ai-review-card'));
         Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.yelp-chat-card'));
         Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.scheduled-card'));

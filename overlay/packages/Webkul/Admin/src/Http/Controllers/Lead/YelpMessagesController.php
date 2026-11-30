@@ -83,6 +83,8 @@ class YelpMessagesController extends Controller
                     $store->markRead($chosen);
                 }
 
+                $health = $store->health();
+
                 ServiceHealth::ok('msg_db');
             } catch (Throwable $exception) {
                 ServiceHealth::failed('msg_db', 'Krayin could not read the Yelp messages: '.$exception->getMessage());
@@ -115,6 +117,7 @@ class YelpMessagesController extends Controller
             'picker' => $picker,
             'withMessages' => $conversations->pluck('source_lead_id')->flip(),
             'receiving' => (bool) config('automation.yelp.enabled'),
+            'health' => $health ?? null,
             'error' => $error,
         ]);
     }

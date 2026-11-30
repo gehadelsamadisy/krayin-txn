@@ -56,6 +56,23 @@
             </div>
         @endif
 
+        @if (! $error && $health)
+            {{-- Is the Zap delivering everything? Messages typed in the Yelp inbox must arrive too. --}}
+            @php
+                $lastReceived = $health['last_received'] ? \Carbon\CarbonImmutable::parse($health['last_received'], 'UTC') : null;
+            @endphp
+            <div class="tc tc-note" @if ($health['customer'] && ! $health['typed_in_yelp']) style="border: 1px solid var(--tc-warn); background: var(--tc-warn-soft);" @endif>
+                @include('admin::settings.txn.partials.icon', ['name' => $health['customer'] && ! $health['typed_in_yelp'] ? 'alert' : 'info', 'size' => 15])
+                <span>
+                    Zapier last delivered a message <strong>{{ $lastReceived ? $lastReceived->diffForHumans() : 'never' }}</strong>.
+                    Last 30 days: <strong>{{ $health['customer'] }}</strong> from customers, <strong>{{ $health['typed_in_yelp'] }}</strong> typed by us in the Yelp inbox.
+                    @if ($health['customer'] && ! $health['typed_in_yelp'])
+                        None of the messages typed in Yelp itself have come in. Send one from the Yelp inbox to a test chat: if it doesn't show here within a few minutes, the Zap isn't forwarding our own messages (check the Zap's trigger and its task history).
+                    @endif
+                </span>
+            </div>
+        @endif
+
         @if ($error)
             <div class="tc tc-note" style="border-color: var(--tc-bad);">@include('admin::settings.txn.partials.icon', ['name' => 'alert', 'size' => 15])
                 <span>{{ $error }}</span>

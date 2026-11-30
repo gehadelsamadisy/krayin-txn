@@ -162,7 +162,8 @@ final class CalcomBookingSyncService
             'comment'       => $this->comment($booking),
             'schedule_from' => CarbonImmutable::parse($booking['start'])->setTimezone($timezone)->format('Y-m-d H:i:s'),
             'schedule_to'   => CarbonImmutable::parse($booking['end'])->setTimezone($timezone)->format('Y-m-d H:i:s'),
-            'additional'    => json_encode(['calcom' => $calcomData]),
+            // Other keys (txn.staff_actions from AppointmentService, worker notes) are kept.
+            'additional'    => json_encode(array_merge($this->additionalOf($activity), ['calcom' => $calcomData])),
         ];
 
         // Staff may have ticked an appointment done; only a cancellation
@@ -484,7 +485,18 @@ final class CalcomBookingSyncService
         return $bookings;
     }
 
-    private function findActivity(string $uid)
+    private function additionalOf($activity): array
+    {
+        if (! $activity) {
+            return [];
+        }
+
+        $value = $activity->additional;
+
+        return is_array($value) ? $value : (json_decode((string) $value, true) ?: []);
+    }
+
+    public function findActivity(string $uid)
     {
         return ActivityProxy::modelClass()::query()
             ->where('type', 'meeting')

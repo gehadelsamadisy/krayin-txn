@@ -12,10 +12,12 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Webkul\Admin\Http\Controllers\Controller;
 use Webkul\Admin\Models\Worker;
+use Webkul\Admin\Models\ScheduleOverride;
 use Webkul\Admin\Models\WorkerScheduleSetting;
 use Webkul\Admin\Models\WorkerTimeOff;
 use Webkul\Admin\Support\Contact\SlotSuggestionException;
 use Webkul\Admin\Support\Contact\SlotSuggestionService;
+use Webkul\Admin\Support\Contact\WorkerAvailability;
 use Webkul\Admin\Support\Contact\WorkerRouteService;
 use Webkul\Activity\Models\ActivityProxy;
 
@@ -46,6 +48,8 @@ class WorkerController extends Controller
         return view('admin::contacts.workers.form', [
             'worker' => null,
             'weekdays' => self::WEEKDAYS,
+            'changedDays' => collect(),
+            'companyHours' => WorkerAvailability::normalizeWeek($this->scheduleSettings()->default_work_hours),
         ]);
     }
 
@@ -66,6 +70,10 @@ class WorkerController extends Controller
             'worker' => $worker,
             'weekdays' => self::WEEKDAYS,
             'usage' => $this->usage($worker),
+            'changedDays' => $worker->scheduleOverrides()
+                ->whereDate('date', '>=', CarbonImmutable::now(config('slot_finder.timezone'))->subDays(7)->toDateString())
+                ->get(),
+            'companyHours' => WorkerAvailability::normalizeWeek($this->scheduleSettings()->default_work_hours),
         ]);
     }
 
@@ -154,6 +162,35 @@ class WorkerController extends Controller
         return redirect()->route('admin.contacts.workers.schedule', $worker->id);
     }
 
+    /**
+     * "Check address" on the worker form: where the map puts a start address,
+     * before saving. {ok, lat, lon, label, map_url} or {ok: false, message}.
+     */
+    public function checkAddress(Request $request, SlotSuggestionService $geocoder): \Illuminate\Http\JsonResponse
+    {
+        $address = trim((string) $request->query('address', ''));
+
+        if (mb_strlen($address) < 5) {
+            return response()->json(['ok' => false, 'message' => 'Type the full address first (street, city, state, ZIP).']);
+        }
+
+        try {
+            $location = $geocoder->locateWorkerAddress($address);
+        } catch (SlotSuggestionException $exception) {
+            return response()->json(['ok' => false, 'message' => $exception->getMessage()]);
+        }
+
+        $miles = round($geocoder->milesFromServiceCentre((float) $location['lat'], (float) $location['lon']));
+
+        return response()->json([
+            'ok' => true,
+            'lat' => $location['lat'],
+            'lon' => $location['lon'],
+            'label' => "Found on the map, {$miles} miles from the service-area centre.",
+            'map_url' => 'https://www.openstreetmap.org/?mlat='.$location['lat'].'&mlon='.$location['lon'].'#map=16/'.$location['lat'].'/'.$location['lon'],
+        ]);
+    }
+
     /** "Routes" (sidebar / header): today's routes of all workers. */
     public function goRoutes(): RedirectResponse
     {
@@ -181,10 +218,9 @@ class WorkerController extends Controller
             : $today;
         $weekStart = $day->startOfWeek(CarbonImmutable::MONDAY);
 
-        $settings = $this->scheduleSettings();
-        $workHours = $worker->work_hours ?: ($settings->default_work_hours ?? []);
-        $holidays = collect($settings->holidays ?? [])->keyBy('date');
         $worker->load('timeOffs');
+        $availability = new WorkerAvailability($timezone);
+        $workerData = $availability->workerData($worker);
 
         $appointments = $worker->activitiesBetween($weekStart, $weekStart->addDays(7))
             ->orderBy('schedule_from')
@@ -199,11 +235,12 @@ class WorkerController extends Controller
 
         $wall = fn ($value) => CarbonImmutable::createFromFormat('Y-m-d H:i:s', $value->format('Y-m-d H:i:s'), $timezone);
 
-        $days = collect(range(0, 6))->map(function (int $offset) use ($weekStart, $workHours, $holidays, $worker, $appointments, $customers, $wall, $now) {
+        $days = collect(range(0, 6))->map(function (int $offset) use ($weekStart, $availability, $workerData, $worker, $appointments, $customers, $wall, $now) {
             $date = $weekStart->addDays($offset);
             $dayEnd = $date->addDay();
-            $hours = $workHours[$date->dayOfWeekIso] ?? null;
-            $holiday = $holidays->get($date->toDateString());
+            $info = $availability->day($workerData, $date);
+            $hours = $info['windows'];
+            $holiday = $info['holiday'];
 
             $timeOffs = $worker->timeOffs
                 ->filter(fn ($entry) => $entry->start_date->toDateString() <= $date->toDateString()
@@ -239,6 +276,8 @@ class WorkerController extends Controller
                 'date' => $date,
                 'hours' => $hours,
                 'holiday' => $holiday,
+                'changed' => $info['changed'],
+                'special' => $info['special'],
                 'timeOffs' => $timeOffs,
                 'fullDayOff' => $timeOffs->first(fn ($entry) => ! $entry->start_time || ! $entry->end_time),
                 'events' => $this->withLanes($events->all()),
@@ -248,7 +287,7 @@ class WorkerController extends Controller
                 'otherBookings' => $dayActivities->filter(fn ($activity) => ! $activity->is_done && $this->workerTaskType($activity) === 'other')->count(),
                 // Only times a customer could still be offered.
                 'openSlots' => $holiday ? [] : array_values(array_filter(
-                    $this->openSlotTimes($date, $hours, $timeOffs, $dayActivities),
+                    $this->openSlotTimes($date, $availability, $workerData, $dayActivities),
                     fn (CarbonImmutable $slot) => $slot->gt($now)
                 )),
             ];
@@ -260,9 +299,9 @@ class WorkerController extends Controller
         $gridEnd = 19;
 
         foreach ($days as $entry) {
-            if ($entry['hours']) {
-                $gridStart = min($gridStart, (int) substr($entry['hours'][0], 0, 2));
-                $gridEnd = max($gridEnd, $toHour(CarbonImmutable::createFromFormat('H:i', $entry['hours'][1])));
+            foreach ($entry['hours'] as [$from, $until]) {
+                $gridStart = min($gridStart, (int) substr($from, 0, 2));
+                $gridEnd = max($gridEnd, $toHour(CarbonImmutable::createFromFormat('H:i', $until)));
             }
 
             foreach ($entry['events'] as $event) {
@@ -559,34 +598,26 @@ class WorkerController extends Controller
         return $result;
     }
 
-    /** Slot times inside the work hours that time off and open appointments leave free. */
-    private function openSlotTimes(CarbonImmutable $day, ?array $hours, $timeOffs, $appointments): array
+    /**
+     * Slot times the worker offers that day (WorkerAvailability: hours,
+     * holidays, changed days, time off) that open appointments leave free.
+     */
+    private function openSlotTimes(CarbonImmutable $day, WorkerAvailability $availability, array $workerData, $appointments): array
     {
-        if (! $hours) {
-            return [];
-        }
-
         $at = fn (string $time) => CarbonImmutable::createFromFormat('!Y-m-d H:i', $day->toDateString().' '.$time, $day->getTimezone());
         $wall = fn ($value) => CarbonImmutable::createFromFormat('Y-m-d H:i:s', $value->format('Y-m-d H:i:s'), $day->getTimezone());
         $open = [];
 
-        foreach (config('slot_finder.slot_times') as $time) {
+        foreach ($availability->slotTimes($workerData, $day) as $time) {
             $start = $at($time);
             $end = $start->addMinutes(config('slot_finder.visit_minutes'));
-
-            if ($start->lt($at($hours[0])) || $end->gt($at($hours[1]))) {
-                continue;
-            }
-
-            $offOverlap = $timeOffs->contains(fn ($entry) => ! $entry->start_time || ! $entry->end_time
-                || ($start->lt($at(substr($entry->end_time, 0, 5))) && $at(substr($entry->start_time, 0, 5))->lt($end)));
 
             $busy = $appointments->contains(fn ($activity) => ! $activity->is_done
                 && $activity->schedule_to
                 && $start->lt($wall($activity->schedule_to))
                 && $wall($activity->schedule_from)->lt($end));
 
-            if (! $offOverlap && ! $busy) {
+            if (! $busy) {
                 $open[] = $start;
             }
         }
@@ -601,6 +632,11 @@ class WorkerController extends Controller
         return view('admin::contacts.workers.settings', [
             'settings' => $settings,
             'weekdays' => self::WEEKDAYS,
+            'specialHours' => ScheduleOverride::query()
+                ->whereNull('worker_id')
+                ->whereDate('date', '>=', CarbonImmutable::now(config('slot_finder.timezone'))->subDays(7)->toDateString())
+                ->orderBy('date')
+                ->get(),
         ]);
     }
 
@@ -609,21 +645,43 @@ class WorkerController extends Controller
         $validated = $request->validate([
             'default_work_hours' => ['nullable', 'array'],
             'default_work_hours.*' => ['array'],
-            'default_work_hours.*.start' => ['nullable', 'date_format:H:i'],
-            'default_work_hours.*.end' => ['nullable', 'date_format:H:i'],
+            'default_work_hours.*.*' => ['array'],
+            'default_work_hours.*.*.start' => ['nullable', 'date_format:H:i'],
+            'default_work_hours.*.*.end' => ['nullable', 'date_format:H:i'],
             'holidays' => ['nullable', 'array', 'max:100'],
             'holidays.*' => ['array'],
             'holidays.*.date' => ['nullable', 'date_format:Y-m-d'],
+            'holidays.*.end_date' => ['nullable', 'date_format:Y-m-d'],
             'holidays.*.name' => ['nullable', 'string', 'max:255'],
+            'holidays.*.yearly' => ['nullable', 'boolean'],
+            'special_hours' => ['nullable', 'array', 'max:200'],
+            'special_hours.*' => ['array'],
+            'special_hours.*.date' => ['nullable', 'date_format:Y-m-d'],
+            'special_hours.*.start' => ['nullable', 'date_format:H:i'],
+            'special_hours.*.end' => ['nullable', 'date_format:H:i'],
+            'special_hours.*.note' => ['nullable', 'string', 'max:255'],
         ]);
 
         $workHours = $this->normalizeWorkHours($validated['default_work_hours'] ?? [], 'default_work_hours');
         $holidays = $this->normalizeHolidays($validated['holidays'] ?? []);
+        $special = $this->normalizeOverrides($validated['special_hours'] ?? [], 'special_hours');
 
-        WorkerScheduleSetting::query()->updateOrCreate(
-            ['id' => 1],
-            ['default_work_hours' => $workHours, 'holidays' => $holidays]
-        );
+        DB::transaction(function () use ($workHours, $holidays, $special) {
+            WorkerScheduleSetting::query()->updateOrCreate(
+                ['id' => 1],
+                ['default_work_hours' => $workHours, 'holidays' => $holidays]
+            );
+
+            // Past special days are kept as history; the form shows the last week onwards.
+            ScheduleOverride::query()
+                ->whereNull('worker_id')
+                ->whereDate('date', '>=', CarbonImmutable::now(config('slot_finder.timezone'))->subDays(7)->toDateString())
+                ->delete();
+
+            foreach ($special as $entry) {
+                ScheduleOverride::query()->updateOrCreate(['worker_id' => null, 'date' => $entry['date']], $entry);
+            }
+        });
 
         return redirect()
             ->route('admin.contacts.workers.settings')
@@ -645,6 +703,8 @@ class WorkerController extends Controller
 
         $workHours = $this->normalizeWorkHours($validated['work_hours'] ?? [], 'work_hours');
         $timeOffs = $this->normalizeTimeOff($validated['time_off'] ?? []);
+        $slotTimes = $this->normalizeSlotChoice($validated);
+        $changedDays = $this->normalizeOverrides($validated['day_overrides'] ?? [], 'day_overrides');
         $services = collect(preg_split('/\R/', $validated['services_text'] ?? ''))
             ->map(fn (string $service) => trim($service))
             ->filter()
@@ -652,7 +712,7 @@ class WorkerController extends Controller
             ->values()
             ->all();
 
-        return DB::transaction(function () use ($validated, $worker, $location, $workHours, $timeOffs, $services) {
+        return DB::transaction(function () use ($validated, $worker, $location, $workHours, $slotTimes, $changedDays, $timeOffs, $services) {
             $attributes = [
                 'name' => $validated['name'],
                 'phone' => $validated['phone'] ?? null,
@@ -663,6 +723,7 @@ class WorkerController extends Controller
                 'home_latitude' => $location['lat'],
                 'home_longitude' => $location['lon'],
                 'work_hours' => $workHours,
+                'slot_times' => $slotTimes,
                 'priority' => (int) $validated['priority'],
                 'services' => $services,
                 'max_visits_per_day' => $validated['max_visits_per_day'] ?: null,
@@ -677,6 +738,16 @@ class WorkerController extends Controller
 
             foreach ($timeOffs as $timeOff) {
                 $worker->timeOffs()->create($timeOff);
+            }
+
+            // Changed days: the form lists the last week onwards; older ones stay as history.
+            ScheduleOverride::query()
+                ->where('worker_id', $worker->id)
+                ->whereDate('date', '>=', CarbonImmutable::now(config('slot_finder.timezone'))->subDays(7)->toDateString())
+                ->delete();
+
+            foreach ($changedDays as $entry) {
+                ScheduleOverride::query()->updateOrCreate(['worker_id' => $worker->id, 'date' => $entry['date']], $entry);
             }
 
             return $worker;
@@ -699,8 +770,19 @@ class WorkerController extends Controller
             'start_address' => ['required', 'string', 'max:255'],
             'work_hours' => ['nullable', 'array'],
             'work_hours.*' => ['array'],
-            'work_hours.*.start' => ['nullable', 'date_format:H:i'],
-            'work_hours.*.end' => ['nullable', 'date_format:H:i'],
+            'work_hours.*.*' => ['array'],
+            'work_hours.*.*.start' => ['nullable', 'date_format:H:i'],
+            'work_hours.*.*.end' => ['nullable', 'date_format:H:i'],
+            'pick_slots' => ['nullable', 'boolean'],
+            'slot_times' => ['nullable', 'array'],
+            'slot_times.*' => ['array'],
+            'slot_times.*.*' => ['date_format:H:i'],
+            'day_overrides' => ['nullable', 'array', 'max:200'],
+            'day_overrides.*' => ['array'],
+            'day_overrides.*.date' => ['nullable', 'date_format:Y-m-d'],
+            'day_overrides.*.start' => ['nullable', 'date_format:H:i'],
+            'day_overrides.*.end' => ['nullable', 'date_format:H:i'],
+            'day_overrides.*.note' => ['nullable', 'string', 'max:255'],
             'priority' => ['required', 'integer', 'min:1', 'max:65535'],
             'services_text' => ['nullable', 'string', 'max:5000'],
             'max_visits_per_day' => ['nullable', 'integer', 'min:1', 'max:65535'],
@@ -717,32 +799,122 @@ class WorkerController extends Controller
 
         $this->normalizeWorkHours($validated['work_hours'] ?? [], 'work_hours');
         $this->normalizeTimeOff($validated['time_off'] ?? []);
+        $this->normalizeOverrides($validated['day_overrides'] ?? [], 'day_overrides');
 
         return $validated;
     }
 
+    /**
+     * Weekly hours from the form: {day: [{start, end}, ...]} (several windows
+     * a day, e.g. a lunch break). Stored as {isoDay: [[start, end], ...]}.
+     * The older {day: {start, end}} form is still accepted.
+     */
     private function normalizeWorkHours(array $hours, string $field): array
     {
         $normalized = [];
 
         foreach (self::WEEKDAYS as $day => $name) {
-            $start = $hours[$day]['start'] ?? null;
-            $end = $hours[$day]['end'] ?? null;
+            $rows = $hours[$day] ?? [];
 
-            if (blank($start) && blank($end)) {
-                continue;
+            if (isset($rows['start']) || isset($rows['end'])) {
+                $rows = [$rows];
             }
 
-            if (blank($start) || blank($end) || $start >= $end) {
-                throw ValidationException::withMessages([
-                    "{$field}.{$day}.start" => "{$name}: enter both times, and make the end time later than the start time.",
-                ]);
+            $ranges = [];
+
+            foreach ((array) $rows as $index => $row) {
+                $start = is_array($row) ? ($row['start'] ?? null) : null;
+                $end = is_array($row) ? ($row['end'] ?? null) : null;
+
+                if (blank($start) && blank($end)) {
+                    continue;
+                }
+
+                if (blank($start) || blank($end) || $start >= $end) {
+                    throw ValidationException::withMessages([
+                        "{$field}.{$day}.start" => "{$name}: enter both times, and make the end time later than the start time.",
+                    ]);
+                }
+
+                $ranges[] = [$start, $end];
             }
 
-            $normalized[$day] = [$start, $end];
+            usort($ranges, fn ($a, $b) => $a[0] <=> $b[0]);
+
+            for ($i = 1; $i < count($ranges); $i++) {
+                if ($ranges[$i][0] < $ranges[$i - 1][1]) {
+                    throw ValidationException::withMessages([
+                        "{$field}.{$day}.start" => "{$name}: the hours overlap. Each block must start after the one before ends.",
+                    ]);
+                }
+            }
+
+            if ($ranges) {
+                $normalized[$day] = $ranges;
+            }
         }
 
         return $normalized;
+    }
+
+    /**
+     * Which slot times the worker offers per weekday. Off ("every time that
+     * fits") stores null. On, a day with nothing ticked offers no times.
+     */
+    private function normalizeSlotChoice(array $validated): ?array
+    {
+        if (! ($validated['pick_slots'] ?? false)) {
+            return null;
+        }
+
+        $allowed = config('slot_finder.slot_times', []);
+        $choice = [];
+
+        foreach (array_keys(self::WEEKDAYS) as $day) {
+            $choice[$day] = array_values(array_intersect($allowed, $validated['slot_times'][$day] ?? []));
+        }
+
+        return $choice;
+    }
+
+    /**
+     * Changed hours on single dates (a worker's extra or different day, or
+     * the company's special hours): [{date, ranges: [[start, end]], note}].
+     */
+    private function normalizeOverrides(array $entries, string $field): array
+    {
+        $normalized = [];
+
+        foreach ($entries as $index => $entry) {
+            if (collect($entry)->every(fn ($value) => blank($value))) {
+                continue;
+            }
+
+            $start = $entry['start'] ?? null;
+            $end = $entry['end'] ?? null;
+
+            if (blank($entry['date'] ?? null) || blank($start) || blank($end)) {
+                throw ValidationException::withMessages([
+                    "{$field}.{$index}.date" => 'Enter the date and both times for each changed day.',
+                ]);
+            }
+
+            if ($start >= $end) {
+                throw ValidationException::withMessages([
+                    "{$field}.{$index}.start" => 'The end time must be later than the start time.',
+                ]);
+            }
+
+            $normalized[$entry['date']] = [
+                'date' => $entry['date'],
+                'ranges' => [[$start, $end]],
+                'note' => trim($entry['note'] ?? '') ?: null,
+            ];
+        }
+
+        ksort($normalized);
+
+        return array_values($normalized);
     }
 
     private function normalizeTimeOff(array $entries): array
@@ -799,7 +971,8 @@ class WorkerController extends Controller
         $normalized = [];
 
         foreach ($entries as $index => $entry) {
-            if (collect($entry)->every(fn ($value) => blank($value))) {
+            // The "every year" box alone (hidden 0) doesn't make a row.
+            if (collect($entry)->except('yearly')->every(fn ($value) => blank($value))) {
                 continue;
             }
 
@@ -809,8 +982,21 @@ class WorkerController extends Controller
                 ]);
             }
 
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $entry['date'])->toDateString();
+            $endDate = filled($entry['end_date'] ?? null)
+                ? CarbonImmutable::createFromFormat('!Y-m-d', $entry['end_date'])->toDateString()
+                : null;
+
+            if ($endDate !== null && $endDate < $date) {
+                throw ValidationException::withMessages([
+                    "holidays.{$index}.date" => 'The last day of a holiday must be on or after its first day.',
+                ]);
+            }
+
             $normalized[] = [
-                'date' => CarbonImmutable::createFromFormat('!Y-m-d', $entry['date'])->toDateString(),
+                'date' => $date,
+                'end_date' => $endDate !== $date ? $endDate : null,
+                'yearly' => (bool) ($entry['yearly'] ?? false),
                 'name' => trim($entry['name'] ?? '') ?: 'Company holiday',
             ];
         }

@@ -379,7 +379,7 @@ final class CalcomBookingLinkService
      * $answers: booking question slug => answer. Returns Cal.com's booking
      * uid. Throws CalcomApiException (e.g. the time is no longer free).
      */
-    public function createBooking(object $link, string $slot, string $name, string $email, array $answers): string
+    public function createBooking(object $link, string $slot, string $name, string $email, array $answers, string $bookedBy = 'krayin-ai-reply'): string
     {
         $start = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $link->timezone)->utc();
 
@@ -393,7 +393,7 @@ final class CalcomBookingLinkService
                 'language' => 'en',
             ],
             'bookingFieldsResponses' => $answers ?: null,
-            'metadata' => ['booked_by' => 'krayin-ai-reply'],
+            'metadata' => ['booked_by' => $bookedBy],
         ], fn ($value) => $value !== null), 'booking');
 
         $booking = $response->json('data');
@@ -405,6 +405,43 @@ final class CalcomBookingLinkService
         }
 
         return $uid;
+    }
+
+    /**
+     * Cancels a booking in Cal.com (staff, Krayin > appointment > Cancel).
+     * Cal.com emails the attendee and the webhook follows. Throws CalcomApiException.
+     */
+    public function cancelBooking(string $uid, string $reason): void
+    {
+        $this->send('post', '/bookings/'.rawurlencode($uid).'/cancel', self::BOOKINGS_API_VERSION, [
+            'cancellationReason' => mb_substr(trim($reason) ?: 'Cancelled by TXN', 0, 500),
+        ], 'cancellation');
+    }
+
+    /**
+     * Moves a booking to $start (wall time in $timezone). The new time must be
+     * open on the booking's event type (updateSlots first). Cal.com makes a
+     * new booking for the new time and returns its uid; the old one is marked
+     * rescheduled. Throws CalcomApiException.
+     */
+    public function rescheduleBooking(string $uid, CarbonImmutable $start, string $reason, string $timezone): string
+    {
+        $start = CarbonImmutable::createFromFormat('Y-m-d H:i:s', $start->format('Y-m-d H:i:s'), $timezone)->utc();
+
+        $response = $this->send('post', '/bookings/'.rawurlencode($uid).'/reschedule', self::BOOKINGS_API_VERSION, [
+            'start' => $start->format('Y-m-d\TH:i:s\Z'),
+            'reschedulingReason' => mb_substr(trim($reason) ?: 'Moved by TXN', 0, 500),
+        ], 'reschedule');
+
+        $booking = $response->json('data');
+        $booking = is_array($booking) && array_is_list($booking) ? ($booking[0] ?? null) : $booking;
+        $newUid = is_array($booking) ? (string) ($booking['uid'] ?? '') : '';
+
+        if ($newUid === '') {
+            throw new CalcomApiException('Cal.com moved the booking but did not return the new booking\'s uid. Press Sync on the Workers page.');
+        }
+
+        return $newUid;
     }
 
     /** One-hour Cal.com date overrides for the slot start times ("Y-m-d\TH:i" => worker). */

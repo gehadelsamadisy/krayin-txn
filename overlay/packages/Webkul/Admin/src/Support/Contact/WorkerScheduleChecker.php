@@ -24,12 +24,11 @@ final class WorkerScheduleChecker
     public function check(CarbonImmutable $from, CarbonImmutable $to): array
     {
         $timezone = config('slot_finder.timezone');
-        $settings = WorkerScheduleSetting::query()->find(1);
-        $defaultHours = $settings?->default_work_hours ?? config('slot_finder.default_work_hours');
-        $holidays = collect($settings?->holidays ?? [])->keyBy('date');
+        $availability = new WorkerAvailability($timezone);
         $problems = [];
 
         foreach (Worker::query()->with('timeOffs')->orderBy('name')->get() as $worker) {
+            $workerData = $availability->workerData($worker);
             $add = function ($activity, string $problem) use (&$problems, $worker) {
                 $problems[] = [
                     'worker' => $worker->name,
@@ -74,14 +73,14 @@ final class WorkerScheduleChecker
                 }
 
                 $date = $start->toDateString();
-                $hours = ($worker->work_hours ?: $defaultHours)[$start->dayOfWeekIso] ?? null;
+                $day = $availability->day($workerData, $start->startOfDay());
 
-                if ($holidays->has($date)) {
-                    $add($activity, 'On the company holiday "'.($holidays[$date]['name'] ?? $date).'"');
-                } elseif (! $hours) {
+                if ($day['holiday']) {
+                    $add($activity, 'On the company holiday "'.$day['holiday']['name'].'"');
+                } elseif (! $day['windows']) {
                     $add($activity, 'On a day off');
-                } elseif ($start->format('H:i') < $hours[0] || $end->format('H:i') > $hours[1] || ! $end->isSameDay($start)) {
-                    $add($activity, "Outside work hours {$hours[0]}-{$hours[1]}");
+                } elseif (! $availability->isWorking($workerData, $start, $end)) {
+                    $add($activity, 'Outside work hours ('.WorkerAvailability::describe($day['windows']).')');
                 }
 
                 foreach ($worker->timeOffs as $timeOff) {

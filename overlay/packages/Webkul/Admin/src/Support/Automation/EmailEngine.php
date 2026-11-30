@@ -95,7 +95,8 @@ final class EmailEngine
 
         $this->staff->notify('booking_cancelled', 'Booking cancelled: '.PipelineEvents::name($person), $summary.'.', $lead, $person);
 
-        if (! $isNew) {
+        // Cancelled by staff in Krayin: AppointmentNotifier tells the customer instead.
+        if (! $isNew && ! app()->bound('txn.customer_notified_by_staff')) {
             PipelineEvents::as('Automation', 'automation', fn () => $this->cancelNotice($activity, $person, $lead));
         }
     }

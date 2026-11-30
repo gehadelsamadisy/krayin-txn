@@ -22,6 +22,7 @@ class Worker extends Model
         'home_latitude',
         'home_longitude',
         'work_hours',
+        'slot_times',
         'priority',
         'services',
         'max_visits_per_day',
@@ -31,6 +32,7 @@ class Worker extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'work_hours' => 'array',
+        'slot_times' => 'array',
         'services' => 'array',
         'home_latitude' => 'float',
         'home_longitude' => 'float',
@@ -39,6 +41,12 @@ class Worker extends Model
     public function timeOffs(): HasMany
     {
         return $this->hasMany(WorkerTimeOff::class)->orderBy('start_date');
+    }
+
+    /** Changed hours on single dates (see Support/Contact/WorkerAvailability). */
+    public function scheduleOverrides(): HasMany
+    {
+        return $this->hasMany(ScheduleOverride::class)->whereNotNull('worker_id')->orderBy('date');
     }
 
     public function activities(): BelongsToMany

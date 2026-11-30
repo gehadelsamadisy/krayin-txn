@@ -10,11 +10,21 @@
         $color = old('calendar_color', $worker?->calendar_color ?? '');
         $active = (bool) old('is_active', $worker?->is_active ?? true);
 
-        $hours = collect($weekdays)->mapWithKeys(function ($dayName, $day) use ($worker) {
-            $value = old("work_hours.{$day}", $worker?->work_hours[$day] ?? []);
-
-            return [$day => is_array($value) ? [$value['start'] ?? $value[0] ?? '', $value['end'] ?? $value[1] ?? ''] : ['', '']];
-        })->all();
+        $hours = collect($weekdays)->mapWithKeys(fn ($dayName, $day) => [$day => old("work_hours.{$day}", $worker?->work_hours[$day] ?? [])])->all();
+        $slotChoice = old('pick_slots') !== null
+            ? (old('pick_slots') ? (array) old('slot_times', []) : null)
+            : ($worker?->slot_times ?: null);
+        $changedValues = old('day_overrides', $changedDays->map(fn ($entry) => [
+            'date' => $entry->date->format('Y-m-d'),
+            'start' => $entry->ranges[0][0] ?? '',
+            'end' => $entry->ranges[0][1] ?? '',
+            'note' => $entry->note,
+        ])->values()->all());
+        $nextChangedIndex = $changedValues ? max(array_keys($changedValues)) + 1 : 0;
+        $companySummary = collect($weekdays)
+            ->map(fn ($dayName, $day) => isset($companyHours[$day]) ? substr($dayName, 0, 3).' '.\Webkul\Admin\Support\Contact\WorkerAvailability::describe($companyHours[$day]) : null)
+            ->filter()
+            ->implode(' · ');
 
         $timeOffValues = old('time_off', $worker?->timeOffs?->map(fn ($entry) => [
             'start_date' => $entry->start_date?->format('Y-m-d'),
@@ -124,7 +134,11 @@
                 <div class="tc-body">
                     <div class="tc-field">
                         <label for="start_address" class="tc-label">Start and end address</label>
-                        <input id="start_address" name="start_address" type="text" value="{{ old('start_address', $worker?->start_address ?? '') }}" required maxlength="255" placeholder="Worker's home or office" class="tc-input">
+                        <div style="display: flex; gap: 8px;">
+                            <input id="start_address" name="start_address" type="text" value="{{ old('start_address', $worker?->start_address ?? '') }}" required maxlength="255" placeholder="Worker's home or office" class="tc-input">
+                            <button type="button" class="tc-btn" id="check-address" data-url="{{ route('admin.contacts.workers.check_address') }}">Check address</button>
+                        </div>
+                        <p class="tc-help" id="check-address-result" role="status" hidden></p>
                         <p class="tc-help">
                             Krayin looks up the map location when you save.
                             @if ($worker?->home_latitude !== null && $worker?->home_longitude !== null)
@@ -176,9 +190,46 @@
 
             {{-- Weekly hours --}}
             <section class="tc-card is-plain">
-                @include('admin::settings.txn.partials.card-head', ['icon' => 'clock', 'title' => 'Weekly work hours', 'text' => 'Leave every day blank to use the company hours. In a custom week, a blank day is a day off.'])
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'clock', 'title' => 'Weekly work hours', 'text' => 'Leave every day blank to use the company hours. In a custom week, a blank day is a day off. Use "+ Hours" for a break in the day.'])
                 <div class="tc-body">
-                    @include('admin::settings.txn.partials.week-hours', ['field' => 'work_hours', 'hours' => $hours, 'allBlankLabel' => 'Company hours'])
+                    @if ($companySummary)
+                        <p class="tc-help">Company hours: {{ $companySummary }}</p>
+                    @endif
+                    @include('admin::settings.txn.partials.week-hours', [
+                        'field' => 'work_hours',
+                        'hours' => $hours,
+                        'allBlankLabel' => 'Company hours',
+                        'slotOptions' => config('slot_finder.slot_times', []),
+                        'slotChoice' => $slotChoice,
+                    ])
+                </div>
+            </section>
+
+            {{-- Changed hours on single dates --}}
+            <section class="tc-card is-plain">
+                @include('admin::settings.txn.partials.card-head', [
+                    'icon' => 'calendar',
+                    'title' => 'Different hours on a date',
+                    'text' => 'For one day only: an extra working day (e.g. a Saturday or a holiday) or different hours. These hours replace the weekly hours that day. To take time off, use Time off below.',
+                    'aside' => '<button id="add-changed-day" type="button" class="tc-add">+ Add a date</button>',
+                ])
+                <div class="tc-body">
+                    <p class="tc-empty" id="changed-day-empty" @if ($changedValues) style="display: none;" @endif>No changed dates.</p>
+
+                    <div id="changed-day-list" class="tc-rows">
+                        @foreach ($changedValues as $index => $entry)
+                            <div class="changed-day-entry wc-entry">
+                                <div class="tc-field"><label class="tc-label">Date</label><input type="date" name="day_overrides[{{ $index }}][date]" value="{{ $entry['date'] ?? '' }}" class="tc-input"></div>
+                                <div class="tc-field"><label class="tc-label">From</label><input type="time" name="day_overrides[{{ $index }}][start]" value="{{ $entry['start'] ?? '' }}" class="tc-input"></div>
+                                <div class="tc-field"><label class="tc-label">To</label><input type="time" name="day_overrides[{{ $index }}][end]" value="{{ $entry['end'] ?? '' }}" class="tc-input"></div>
+                                <div class="tc-field"><label class="tc-label">Note <span class="tc-sublabel">(optional)</span></label><input type="text" name="day_overrides[{{ $index }}][note]" maxlength="255" value="{{ $entry['note'] ?? '' }}" placeholder="e.g. Covering Saturday" class="tc-input"></div>
+                                <button type="button" class="remove-changed-day tc-btn is-danger">Remove</button>
+                            </div>
+                            @if ($error("day_overrides.{$index}.date") || $error("day_overrides.{$index}.start"))
+                                <p class="tc-help" style="color: var(--tc-bad);" role="alert">{{ $error("day_overrides.{$index}.date") ?: $error("day_overrides.{$index}.start") }}</p>
+                            @endif
+                        @endforeach
+                    </div>
                 </div>
             </section>
 
@@ -263,8 +314,81 @@
         </div>
     </template>
 
+    <template id="changed-day-template">
+        <div class="changed-day-entry wc-entry">
+            <div class="tc-field"><label class="tc-label">Date</label><input type="date" data-field="date" class="tc-input"></div>
+            <div class="tc-field"><label class="tc-label">From</label><input type="time" data-field="start" class="tc-input"></div>
+            <div class="tc-field"><label class="tc-label">To</label><input type="time" data-field="end" class="tc-input"></div>
+            <div class="tc-field"><label class="tc-label">Note <span class="tc-sublabel">(optional)</span></label><input type="text" data-field="note" maxlength="255" placeholder="e.g. Covering Saturday" class="tc-input"></div>
+            <button type="button" class="remove-changed-day tc-btn is-danger">Remove</button>
+        </div>
+    </template>
+
+    @pushOnce('styles')
+        <style>
+            .tc .wc-entry { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, .8fr) minmax(0, 2fr) auto; gap: 12px; align-items: end; padding: 12px 14px; border: 1px solid var(--tc-line); border-left: 4px solid var(--tc-ok); border-radius: 10px; background: var(--tc-panel); }
+            @media (max-width: 720px) { .tc .wc-entry { grid-template-columns: 1fr 1fr; } .tc .wc-entry > :first-child, .tc .wc-entry > :nth-child(4) { grid-column: 1 / -1; } }
+        </style>
+    @endPushOnce
+
     @pushOnce('scripts')
         <script>
+            (() => {
+                // Changed dates: add and remove rows.
+                let nextChanged = {{ $nextChangedIndex }};
+                const changedList = document.getElementById('changed-day-list');
+                const changedEmpty = document.getElementById('changed-day-empty');
+                const showChangedEmpty = () => { changedEmpty.style.display = changedList.children.length ? 'none' : ''; };
+
+                document.addEventListener('click', (event) => {
+                    if (!(event.target instanceof Element)) {
+                        return;
+                    }
+
+                    const checkButton = event.target.closest('#check-address');
+
+                    if (checkButton) {
+                        const result = document.getElementById('check-address-result');
+                        const address = document.getElementById('start_address').value.trim();
+                        result.hidden = false;
+                        result.style.color = '';
+                        result.textContent = 'Looking it up…';
+                        fetch(`${checkButton.dataset.url}?${new URLSearchParams({ address })}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                            .then((response) => response.json())
+                            .then((data) => {
+                                result.style.color = data.ok ? 'var(--tc-ok)' : 'var(--tc-bad)';
+                                result.innerHTML = '';
+                                result.append(data.ok ? `✓ ${data.label} ` : data.message);
+                                if (data.ok) {
+                                    const link = Object.assign(document.createElement('a'), { href: data.map_url, target: '_blank', rel: 'noopener', textContent: 'See it on the map' });
+                                    link.style.textDecoration = 'underline';
+                                    result.append(link);
+                                }
+                            })
+                            .catch(() => { result.textContent = 'The address could not be checked right now.'; });
+                    }
+
+                    if (event.target.closest('#add-changed-day')) {
+                        const entry = document.getElementById('changed-day-template').content.firstElementChild.cloneNode(true);
+                        entry.querySelectorAll('[data-field]').forEach((input) => {
+                            input.name = `day_overrides[${nextChanged}][${input.dataset.field}]`;
+                        });
+                        nextChanged += 1;
+                        changedList.appendChild(entry);
+                        showChangedEmpty();
+                        entry.querySelector('input').focus();
+                    }
+
+                    const remove = event.target.closest('.remove-changed-day');
+
+                    if (remove) {
+                        remove.closest('.changed-day-entry')?.remove();
+                        showChangedEmpty();
+                        changedList.closest('form')?.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                });
+            })();
+
             (() => {
                 let nextIndex = {{ $nextTimeOffIndex }};
                 const list = document.getElementById('time-off-list');
