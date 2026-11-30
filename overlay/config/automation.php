@@ -66,7 +66,9 @@ return [
         // With the automatic booking link (Email engine), also send it in the
         // customer's Yelp chat (Yelp leads only; needs Yelp replies on, and the
         // Yelp reply guard still applies). Used while Yelp messages is on.
-        'booking_link' => true,
+        // Off by default: a Yelp lead's email address is Yelp's relay, so the
+        // booking-link email already shows up in their Yelp inbox.
+        'booking_link' => false,
 
         // Leads > Yelp messages shows new messages the moment they arrive: the
         // page keeps one connection open (server-sent events) and Krayin sends
