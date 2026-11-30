@@ -486,7 +486,7 @@ final class ReplyBookingEngine
     /**
      * A customer wrote before being offered times: offer some now on the same
      * channel (template first_times), with a booking link they can use too.
-     * Not for a booked visit (an admin reads it), a closed lead, or roof
+     * Not for a booked visit (staff read it in the inbox), a closed lead, or roof
      * replacement (the roof report comes first). If no times can be offered,
      * an admin reads it (Leads > AI reviews).
      */
@@ -494,9 +494,9 @@ final class ReplyBookingEngine
     {
         $lead ??= $person->leads()->orderByDesc('leads.id')->first();
 
+        // A booked visit: the message is about it ("thanks", move, cancel). Staff
+        // read it in the inbox as before (it shows there as unread); no new times.
         if ($this->hasUpcomingVisit($person)) {
-            $this->review('problem', 'The customer has a booked visit and wrote: read it by hand (move, cancel or a question).', $reply, null, $lead, $person);
-
             return;
         }
 

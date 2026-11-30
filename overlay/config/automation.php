@@ -128,7 +128,7 @@ return [
         // {fields} {link} {company} {rep_name} {rep_cell}.
         // A customer who writes (Yelp, email, text) before being offered any times
         // gets times and a booking link right away (template first_times), unless
-        // they already have a booked visit (then an admin reads it).
+        // they already have a booked visit (staff read that one in the inbox).
         'offer_times' => true,
 
         'templates' => [

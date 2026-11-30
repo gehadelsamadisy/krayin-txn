@@ -252,7 +252,8 @@ try {
     $firstContact = function (string $name) use (&$n, $adminId, $settings, $pipeline, $stage, $test) {
         $n++;
         $person = app(PersonRepository::class)->create([
-            'entity_type' => 'persons', 'name' => "{$name} {$n}", 'emails' => [['label' => 'work', 'value' => $test]], 'contact_numbers' => [], 'user_id' => $adminId,
+            'entity_type' => 'persons', 'name' => "{$name} {$n}", 'emails' => [['label' => 'work', 'value' => $test]],
+            'contact_numbers' => [['label' => 'mobile', 'value' => '+1713555'.str_pad((string) (7000 + $n), 4, '0', STR_PAD_LEFT)]], 'user_id' => $adminId,
             'csv_address' => "{$n}00 Main St", 'csv_city' => 'Houston', 'csv_state_province' => 'TX', 'csv_postal_code' => '77002',
         ]);
         $lead = app(LeadRepository::class)->create([
@@ -287,8 +288,8 @@ try {
     ]);
     DB::table('person_activities')->insert(['person_id' => $visitPerson->id, 'activity_id' => $visitId]);
     $reply($visitLead, $visitPerson, 'Can we change the time?');
-    $check('A customer with a booked visit writes -> no new times, an admin reads it', ! DB::table('calcom_booking_links')->where('lead_id', $visitLead->id)->exists()
-        && str_contains((string) DB::table('txn_ai_reviews')->where('lead_id', $visitLead->id)->value('reason'), 'booked visit'));
+    $check('A customer with a booked visit writes -> no new times and no admin review (staff read it in the inbox)', ! DB::table('calcom_booking_links')->where('lead_id', $visitLead->id)->exists()
+        && ! DB::table('txn_ai_reviews')->where('lead_id', $visitLead->id)->exists());
 
     config(['automation.ai.offer_times' => false]);
     [$offPerson, $offLead] = $firstContact('Offer Off');
