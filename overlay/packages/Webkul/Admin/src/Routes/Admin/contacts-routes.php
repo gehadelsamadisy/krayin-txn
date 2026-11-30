@@ -118,3 +118,6 @@ Route::prefix('contacts')->group(function () {
         Route::delete('{worker}', 'destroy')->name('admin.contacts.workers.delete');
     });
 });
+
+// TXN: My work (worker portal) + worker login accounts.
+require __DIR__.'/portal-routes.php';

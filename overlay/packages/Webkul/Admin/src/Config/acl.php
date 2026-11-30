@@ -105,6 +105,24 @@ return [
         'route' => 'admin.contacts.workers.go_routes',
         'sort' => 2.2,
     ], [
+        // TXN: My work, the worker portal (Portal\MyWorkController): the
+        // logged-in worker's own day, week and route. Role "Worker" has only
+        // these keys (Support\Portal\WorkerPortal::PERMISSIONS).
+        'key' => 'my_work',
+        'name' => 'My work',
+        'route' => ['admin.my_work.index', 'admin.my_work.week', 'admin.my_work.route'],
+        'sort' => 2.6,
+    ], [
+        'key' => 'my_work.visits',
+        'name' => 'Visit details',
+        'route' => ['admin.my_work.visits.show'],
+        'sort' => 1,
+    ], [
+        'key' => 'my_work.visits.update',
+        'name' => 'Mark done and add notes',
+        'route' => ['admin.my_work.visits.done', 'admin.my_work.visits.notes'],
+        'sort' => 1,
+    ], [
         'key' => 'quotes',
         'name' => 'admin::app.acl.quotes',
         'route' => 'admin.quotes.index',
@@ -267,6 +285,12 @@ return [
         'name' => 'admin::app.acl.edit',
         'route' => ['admin.contacts.workers.settings', 'admin.contacts.workers.settings.update'],
         'sort' => 2,
+    ], [
+        // TXN: a worker's login account for My work (WorkerLoginController).
+        'key' => 'contacts.workers.login',
+        'name' => 'Login account',
+        'route' => ['admin.contacts.workers.login.link', 'admin.contacts.workers.login.create', 'admin.contacts.workers.login.unlink'],
+        'sort' => 4,
     ], [
         'key' => 'contacts.organizations',
         'name' => 'admin::app.acl.organizations',

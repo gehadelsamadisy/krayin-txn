@@ -162,7 +162,8 @@ final class CalcomBookingSyncService
             'comment'       => $this->comment($booking),
             'schedule_from' => CarbonImmutable::parse($booking['start'])->setTimezone($timezone)->format('Y-m-d H:i:s'),
             'schedule_to'   => CarbonImmutable::parse($booking['end'])->setTimezone($timezone)->format('Y-m-d H:i:s'),
-            'additional'    => json_encode(['calcom' => $calcomData]),
+            // TXN notes on the visit (My work: done by, worker notes) are kept.
+            'additional'    => json_encode(array_filter(['calcom' => $calcomData, 'txn' => $activity ? ((is_array($activity->additional) ? $activity->additional : json_decode((string) $activity->additional, true))['txn'] ?? null) : null])),
         ];
 
         // Staff may have ticked an appointment done; only a cancellation

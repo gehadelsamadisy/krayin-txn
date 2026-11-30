@@ -42,6 +42,8 @@
         </a>
     </div>
 
+    <!-- TXN: a worker (My work only, WorkerPortal) gets no search or quick create. -->
+    @unless (\Webkul\Admin\Support\Portal\WorkerPortal::isPortalOnly(auth()->guard('user')->user()))
     <div class="flex items-center gap-1.5 max-md:hidden">
         <!-- Mega Search Bar -->
         @include('admin::components.layouts.header.desktop.mega-search')
@@ -49,13 +51,16 @@
         <!-- Quick Creation Bar -->
         @include('admin::components.layouts.header.quick-creation')
     </div>
+    @endunless
 
     <div class="flex items-center gap-2.5">
+        @unless (\Webkul\Admin\Support\Portal\WorkerPortal::isPortalOnly(auth()->guard('user')->user()))
         <div class="md:hidden">
             <!-- Mega Search Bar -->
             @include('admin::components.layouts.header.mobile.mega-search')
         </div>
-        
+        @endunless
+
         <!-- TXN: worker schedules and routes, one click from every page. -->
         @if (bouncer()->hasPermission('worker_schedules'))
             <a href="{{ route('admin.contacts.workers.go_schedule') }}" class="secondary-button whitespace-nowrap max-md:hidden" title="This week's schedule (switch workers on the page)">
@@ -90,10 +95,12 @@
             </div>
         </v-dark>
 
+        @unless (\Webkul\Admin\Support\Portal\WorkerPortal::isPortalOnly(auth()->guard('user')->user()))
         <div class="md:hidden">
             <!-- Quick Creation Bar -->
             @include('admin::components.layouts.header.quick-creation')
         </div>
+        @endunless
         
         <!-- Admin profile -->
         <x-admin::dropdown position="bottom-{{ in_array(app()->getLocale(), ['fa', 'ar']) ? 'left' : 'right' }}">
