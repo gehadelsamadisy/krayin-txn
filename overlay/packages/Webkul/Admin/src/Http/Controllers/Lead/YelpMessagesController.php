@@ -34,6 +34,20 @@ class YelpMessagesController extends Controller
         return $back->with($result['status'] === 'sent' ? 'success' : 'warning', $result['message']);
     }
 
+    /**
+     * GET leads/yelp-messages/state (permission yelp_messages): the messages'
+     * fingerprint. The page asks every few seconds and reloads its lists only
+     * when this changes. {stamp} or {stamp: null} when the database is down.
+     */
+    public function state(YelpMessageStore $store): \Illuminate\Http\JsonResponse
+    {
+        try {
+            return response()->json(['stamp' => ServiceHealth::hasKey('msg_db') ? $store->stamp() : null]);
+        } catch (Throwable) {
+            return response()->json(['stamp' => null]);
+        }
+    }
+
     public function index(Request $request, YelpMessageStore $store): View
     {
         $show = in_array($request->query('show'), ['unread', 'unmatched'], true) ? $request->query('show') : 'all';

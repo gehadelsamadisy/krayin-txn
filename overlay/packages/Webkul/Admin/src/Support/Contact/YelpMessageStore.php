@@ -50,6 +50,20 @@ final class YelpMessageStore
      * @param  array{source_lead_id: string, event_id: string, user_type: ?string, user_name: ?string, text: ?string, attachment_url: ?string, attachment_text: ?string, time: ?string}  $message
      */
     /**
+     * A short fingerprint of the messages: it changes when a message arrives,
+     * is read or a reply's status changes (Leads > Yelp messages refreshes
+     * itself when it does). One small aggregate query.
+     */
+    public function stamp(): string
+    {
+        $row = $this->table()
+            ->selectRaw("COUNT(*) AS n, MAX(id) AS last_id, MAX(read_at) AS last_read, SUM(CHAR_LENGTH(COALESCE(raw_payload, ''))) AS payload, SUM(read_at IS NULL) AS unread")
+            ->first();
+
+        return md5(json_encode($row));
+    }
+
+    /**
      * Is the Zap delivering everything? For the strip on Leads > Yelp
      * messages: when Zapier last delivered a message, and in the last 30 days
      * how many came from customers and how many were typed by us in the Yelp

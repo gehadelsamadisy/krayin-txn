@@ -62,6 +62,10 @@ return [
         'reply_enabled' => false,
         'reply_hook' => env('YELP_REPLY_HOOK'),
         'test_lead_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('YELP_TEST_LEAD_IDS', ''))))),
+
+        // Leads > Yelp messages checks for new messages this often (seconds) and
+        // shows them without a reload. 0 = off (reload the page by hand).
+        'refresh_seconds' => 15,
     ],
 
     // Email replies (Support\Replies\EmailReplyImporter): every few minutes

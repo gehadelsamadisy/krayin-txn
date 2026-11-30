@@ -220,6 +220,24 @@ try {
     $check('... a Yelp lead not in Krayin is marked', str_contains($html, 'No lead in Krayin'));
     $check('Opening the chat marks it read', $store->conversations()->firstWhere('source_lead_id', 'ychk-1')->unread === 0 && $store->unreadCount() === 1);
 
+    // Live refresh: the page asks admin.leads.yelp_messages.state and reloads its lists when the fingerprint changes.
+    $stateOf = function () use ($kernel) {
+        $request = Request::create(route('admin.leads.yelp_messages.state', [], false), 'GET');
+        $request->headers->set('Accept', 'application/json');
+        app()->instance('request', $request);
+
+        return json_decode((string) $kernel->handle($request)->getContent(), true)['stamp'] ?? null;
+    };
+    $check('Live refresh: the page has the refresh markers (page, tabs, list, chat)', str_contains($html, 'id="yc-page"') && str_contains($html, 'data-state-url=')
+        && str_contains($html, 'id="yc-tabs"') && str_contains($html, 'id="yc-conversations"') && str_contains($html, 'id="yc-thread-wrap"'));
+    $stampBefore = $stateOf();
+    $check('Live refresh: the state address answers with a fingerprint', is_string($stampBefore) && strlen($stampBefore) === 32, var_export($stampBefore, true));
+    $check('... unchanged when nothing happened', $stateOf() === $stampBefore);
+    $store->store(['source_lead_id' => 'ychk-1', 'event_id' => 'ev-live-check', 'user_type' => 'CONSUMER', 'user_name' => 'Yelp Check Customer', 'text' => 'Live refresh check', 'time' => now()->toIso8601String()], []);
+    $check('... changes when a message arrives', $stateOf() !== $stampBefore);
+    $msgs()->where('event_id', 'ev-live-check')->delete();
+    $check('... and back when it is gone (the next checks see the same messages)', $stateOf() === $stampBefore);
+
     $leadHtml = $page('admin.leads.view', ['id' => $lead->id]);
     $check('Lead page: "Yelp messages" card with the chat', str_contains($leadHtml, 'Yelp messages') && str_contains($leadHtml, 'Yes, Tuesday 11 AM works.'));
     $check('Leads list: "Yelp messages" button with the unread badge', (bool) preg_match('~Yelp messages\s*<span[^>]*>\s*1\s*</span>~', $page('admin.leads.index')));

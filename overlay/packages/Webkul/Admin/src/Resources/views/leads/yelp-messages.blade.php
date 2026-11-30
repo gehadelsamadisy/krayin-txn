@@ -36,13 +36,21 @@
         $chatUrl = fn ($id) => route('admin.leads.yelp_messages', array_filter(['show' => $filters['show'] === 'all' ? null : $filters['show'], 'q' => $filters['q'] ?: null, 'chat' => $id]));
     @endphp
 
-    <div v-pre class="flex flex-col gap-4">
+    @php
+        $refreshEvery = (int) config('automation.yelp.refresh_seconds', 15);
+    @endphp
+
+    <div v-pre class="flex flex-col gap-4" id="yc-page" data-state-url="{{ route('admin.leads.yelp_messages.state') }}" data-every="{{ $refreshEvery > 0 ? max(5, $refreshEvery) : 0 }}">
         <div class="tc tc-top">
             <span class="tc-top-icon">@include('admin::settings.txn.partials.icon', ['name' => 'message', 'size' => 22])</span>
             <div class="tc-top-text">
                 <span class="tc-crumb">Leads</span>
                 <h1>Yelp messages</h1>
-                <p>Every message in the Yelp chats, the customer's and ours, as Zapier delivers them (a few minutes after they are sent). Reply under the chat: it goes to the customer's Yelp inbox through Zapier.</p>
+                <p>Every message in the Yelp chats, the customer's and ours, as Zapier delivers them (a few minutes after they are sent). Reply under the chat: it goes to the customer's Yelp inbox through Zapier.
+                    @if ($refreshEvery > 0)
+                        <span class="yc-live" id="yc-live" title="New messages appear here without reloading (every {{ max(5, $refreshEvery) }} s). Settings > TXN Settings > Automation > Yelp messages.">● Live</span>
+                    @endif
+                </p>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <a href="{{ route('admin.leads.yelp_messages', ['new' => 1]) }}" class="primary-button">New chat</a>
@@ -121,13 +129,13 @@
                             <input type="hidden" name="show" value="{{ $filters['show'] === 'all' ? '' : $filters['show'] }}">
                             <input type="search" name="q" value="{{ $filters['q'] }}" class="tc-input" placeholder="Search name, lead or text" style="width: 100%;">
                         </form>
-                        <div class="yc-tabs">
+                        <div class="yc-tabs" id="yc-tabs">
                             @foreach (['all' => 'All', 'unread' => 'Unread', 'unmatched' => 'No lead in Krayin'] as $key => $label)
                                 <a href="{{ $tabUrl($key) }}" class="yc-tab {{ $filters['show'] === $key ? 'is-on' : '' }}">{{ $label }} ({{ $counts[$key] }})</a>
                             @endforeach
                         </div>
                     </div>
-                    <div class="yc-list">
+                    <div class="yc-list" id="yc-conversations">
                         @forelse ($conversations as $row)
                             @php $us = \Webkul\Admin\Support\Contact\YelpMessageStore::fromBusiness($row->user_type); @endphp
                             <a href="{{ $chatUrl($row->source_lead_id) }}" class="yc-item {{ $current && $current->source_lead_id === $row->source_lead_id ? 'is-current' : '' }}">
@@ -172,7 +180,9 @@
                             </div>
                         </div>
                         <div class="tc-body">
-                            @include('admin::leads.yelp-chat-thread', ['thread' => $thread, 'height' => '560px'])
+                            <div id="yc-thread-wrap">
+                                @include('admin::leads.yelp-chat-thread', ['thread' => $thread, 'height' => '560px'])
+                            </div>
                             @include('admin::leads.yelp-reply-box', ['chat' => $current->source_lead_id])
                         </div>
                     @else
@@ -188,4 +198,108 @@
             </div>
         @endif
     </div>
+    @pushOnce('styles')
+        <style>
+            .tc .yc-live { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--tc-ok-soft); color: var(--tc-ok); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+            .tc .yc-live.is-off { background: var(--tc-band); color: var(--tc-muted); }
+        </style>
+    @endPushOnce
+
+    @pushOnce('scripts')
+        <script>
+            // Leads > Yelp messages refreshes itself: every few seconds it asks for the messages'
+            // fingerprint (YelpMessagesController::state) and, only when that changed, reloads this
+            // page in the background and swaps in the tabs, the conversation list and the open chat.
+            // The reply box is never touched, so typed text stays. Paused while the tab is hidden.
+            (() => {
+                const start = () => {
+                    const root = document.getElementById('yc-page');
+                    const every = root ? Number(root.dataset.every || 0) : 0;
+
+                    if (!root || !every) {
+                        return;
+                    }
+
+                    const live = document.getElementById('yc-live');
+                    const parts = ['yc-tabs', 'yc-conversations', 'yc-thread-wrap'];
+                    const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+                    let stamp = null;
+                    let busy = false;
+
+                    const getStamp = async () => {
+                        const response = await fetch(root.dataset.stateUrl, { headers: { ...headers, Accept: 'application/json' }, credentials: 'same-origin' });
+
+                        return response.ok ? ((await response.json()).stamp || null) : null;
+                    };
+
+                    const reload = async () => {
+                        const response = await fetch(window.location.href, { headers, credentials: 'same-origin' });
+
+                        if (!response.ok) {
+                            return;
+                        }
+
+                        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+
+                        parts.forEach((id) => {
+                            const current = document.getElementById(id);
+                            const fresh = page.getElementById(id);
+
+                            if (!current || !fresh || current.innerHTML === fresh.innerHTML) {
+                                return;
+                            }
+
+                            // Keep where the chat was scrolled to.
+                            const thread = current.querySelector('.yc-thread');
+                            const scroll = thread ? thread.scrollTop : 0;
+                            current.innerHTML = fresh.innerHTML;
+                            const newThread = current.querySelector('.yc-thread');
+
+                            if (newThread) {
+                                newThread.scrollTop = scroll;
+                            }
+                        });
+                    };
+
+                    const tick = async () => {
+                        if (busy || document.hidden) {
+                            return;
+                        }
+
+                        busy = true;
+
+                        try {
+                            const now = await getStamp();
+
+                            if (now && stamp !== null && now !== stamp) {
+                                await reload();
+                                // Opening the chat marks messages read, which changes the fingerprint again.
+                                stamp = (await getStamp()) || now;
+                            } else if (now) {
+                                stamp = now;
+                            }
+
+                            if (live) {
+                                live.className = now ? 'yc-live' : 'yc-live is-off';
+                                live.textContent = now ? '● Live' : '● Paused (messages database not reachable)';
+                            }
+                        } catch (error) {
+                            if (live) {
+                                live.className = 'yc-live is-off';
+                                live.textContent = '● Offline, retrying';
+                            }
+                        } finally {
+                            busy = false;
+                        }
+                    };
+
+                    tick();
+                    setInterval(tick, every * 1000);
+                    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); } });
+                };
+
+                if (document.readyState === 'complete') { setTimeout(start, 0); } else { window.addEventListener('load', () => setTimeout(start, 0)); }
+            })();
+        </script>
+    @endPushOnce
 </x-admin::layouts>
