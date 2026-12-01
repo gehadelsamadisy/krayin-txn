@@ -25,6 +25,11 @@
     .mw-brand { font-weight: 700; font-size: 17px; text-decoration: none; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mw-bar-user { font-size: 14px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
     .mw-bar form { margin: 0; }
+    .mw-bar-chat { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 10px; background: rgba(255, 255, 255, .18); color: #fff; font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+    .mw-bar-chat[aria-current="page"] { background: #fff; color: var(--accent); }
+    .mw-bar-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #d1453b; color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+    .mw-bar-count[hidden] { display: none; }
+    @media (max-width: 420px) { .mw-bar-user { display: none; } }
     .mw-bar-out { min-height: 40px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 10px; background: transparent; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
 
     .mw { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px 14px 48px; display: flex; flex-direction: column; gap: 14px; }
@@ -153,6 +158,7 @@
     .mw-msg.is-office { align-self: flex-start; background: var(--bg); border-bottom-left-radius: 4px; }
     .mw-msg.is-me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
     .mw-msg.is-problem { background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); }
+    .mw-msg-link { display: inline-block; margin-top: 4px; font-weight: 700; font-size: 14px; text-decoration: underline; }
     .mw-msg.is-resolved { align-self: center; background: var(--ok-soft); color: var(--ok); font-size: 14px; text-align: center; }
     .mw-note { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; }
     .mw-note small { display: block; color: var(--muted); font-size: 13px; }

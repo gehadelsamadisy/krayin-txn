@@ -11,6 +11,7 @@ use Webkul\Admin\Models\Worker;
 use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Admin\Support\Contact\WorkerRouteService;
 use Webkul\Admin\Support\Portal\VisitThread;
+use Webkul\Admin\Support\Portal\WorkerChat;
 use Webkul\Admin\Support\Portal\WorkerPortal;
 
 /**
@@ -45,7 +46,6 @@ class MyWorkController extends Controller
             'day' => $day,
             'today' => $today,
             'cards' => WorkerPortal::visitCards($activities, $now),
-            'unread' => VisitThread::unread($activities->pluck('id')->all(), 'worker'),
         ]);
     }
 
@@ -102,12 +102,10 @@ class MyWorkController extends Controller
 
         $activity = $this->visit($worker, $id);
         $card = WorkerPortal::visitCards(collect([$activity]))->first();
-        VisitThread::markRead($activity->id, 'worker');
 
         return view('admin::portal.my-work.visit', [
             'worker' => $worker,
             'card' => $card,
-            'messages' => VisitThread::messages($activity->id),
             'photos' => VisitThread::photos($activity->id),
             'reasons' => VisitThread::problemReasons(),
             'maxPhotos' => (int) config('automation.visits.photo_max_count', 20),
@@ -115,19 +113,50 @@ class MyWorkController extends Controller
         ]);
     }
 
-    /** A message to the office about this visit. */
-    public function message(Request $request, int $id): RedirectResponse
+    /** My work > Chat: the worker's one conversation with the office. */
+    public function chat(Request $request): View
+    {
+        if (! $worker = $this->worker()) {
+            return $this->notLinked();
+        }
+
+        WorkerChat::markRead($worker->id, 'worker');
+
+        return view('admin::portal.my-work.chat', [
+            'worker' => $worker,
+            'messages' => WorkerChat::thread($worker->id),
+            'live' => (bool) config('automation.visits.live_chat', true),
+        ]);
+    }
+
+    /** A message to the office (a normal form post, or the page's own fetch: JSON back). */
+    public function chatSend(Request $request)
     {
         $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
-        $activity = $this->visit($worker, $id);
 
         $validated = $request->validate([
             'body' => ['required', 'string', 'max:2000'],
         ], ['body.required' => 'Write a message first.']);
 
-        VisitThread::post($activity, 'worker', trim($validated['body']), 'message', $worker, auth()->guard('user')->user());
+        $id = WorkerChat::post($worker, 'worker', trim($validated['body']), 'message', null, auth()->guard('user')->user());
 
-        return redirect()->to(route('admin.my_work.visits.show', $activity->id).'#chat')->with('success', 'Sent to the office.');
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['id' => $id]);
+        }
+
+        return redirect()->route('admin.my_work.chat')->with('success', 'Sent to the office.');
+    }
+
+    /** Live connection for the chat page and the Chat button's unread count. */
+    public function chatStream()
+    {
+        $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
+        $id = $worker->id;
+
+        return \Webkul\Admin\Support\Portal\LiveStream::response(
+            fn () => ['version' => WorkerChat::version($id), 'unread' => WorkerChat::unreadForWorker($id)],
+            max(0, (int) config('automation.visits.stream_seconds', 120))
+        );
     }
 
     /** "Can't finish": a reason and a note; the office is told at once. */

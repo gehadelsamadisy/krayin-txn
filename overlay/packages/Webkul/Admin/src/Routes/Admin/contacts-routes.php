@@ -135,11 +135,7 @@ Route::prefix('contacts')->group(function () {
 
         Route::get('{id}', 'show')->whereNumber('id')->name('admin.appointments.show');
 
-        // Field visits: chat with the worker, "Can't finish" reports, photos (Support\Portal\VisitThread).
-        Route::get('messages', 'messages')->name('admin.appointments.messages.index');
-
-        Route::post('{id}/messages', 'message')->whereNumber('id')->name('admin.appointments.messages.store');
-
+        // Field visits: "Can't finish" reports and photos (Support\Portal\VisitThread).
         Route::post('{id}/problem-handled', 'problemHandled')->whereNumber('id')->name('admin.appointments.problem.handled');
 
         Route::get('photos/{photo}', 'photo')->whereNumber('photo')->name('admin.appointments.photos.show');
@@ -147,6 +143,15 @@ Route::prefix('contacts')->group(function () {
         Route::post('{id}/reschedule', 'reschedule')->whereNumber('id')->name('admin.appointments.reschedule');
 
         Route::post('{id}/cancel', 'cancel')->whereNumber('id')->name('admin.appointments.cancel');
+    });
+
+    // Workers chat: one conversation per worker with the office (permission workers_chat).
+    Route::controller(\Webkul\Admin\Http\Controllers\Contact\WorkersChatController::class)->prefix('workers-chat')->group(function () {
+        Route::get('', 'index')->name('admin.workers_chat.index');
+
+        Route::get('stream', 'stream')->name('admin.workers_chat.stream');
+
+        Route::post('{worker}', 'send')->whereNumber('worker')->name('admin.workers_chat.send');
     });
 });
 

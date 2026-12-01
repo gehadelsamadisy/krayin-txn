@@ -44,7 +44,6 @@
             ];
         }
         $mapData = ['color' => $route['color'], 'geometry' => $route['geometry'], 'markers' => $markers];
-        $mapsUrl = fn ($address) => 'https://www.google.com/maps/search/?api=1&query='.rawurlencode((string) $address);
     @endphp
 
     <div class="mw-page" style="--mw-route: {{ $route['color'] }}">
@@ -103,9 +102,7 @@
                                 <div class="mw-sub">{{ $stop['address'] }}</div>
                             </div>
                             <div class="mw-actions">
-                                @if ($stop['address'])
-                                    <a class="mw-btn" href="{{ $mapsUrl($stop['address']) }}" target="_blank" rel="noopener">Open in Maps</a>
-                                @endif
+                                @include('admin::partials.maps-button', ['maps' => \Webkul\Admin\Support\Contact\MapsLink::for($stop['lat'], $stop['lon'], $stop['address'], $stop['customer']), 'class' => 'mw-btn'])
                                 <a class="mw-btn" href="{{ route('admin.my_work.visits.show', $stop['activity_id']) }}">Details</a>
                             </div>
                         </div>

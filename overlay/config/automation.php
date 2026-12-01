@@ -61,10 +61,15 @@ return [
         'worker_sms' => true,
         'admin_email' => true,
 
-        // Visit chat: a worker writes (or reports "Can't finish") -> email to
-        // the admins; an admin answers -> text to the worker.
+        // Workers chat (one conversation per worker): a worker writes (or reports
+        // "Can't finish") -> email to the admins; an admin answers -> text to the worker.
         'chat_admin_email' => true,
         'chat_worker_sms' => true,
+
+        // The chat pages show new messages the moment they arrive (one open
+        // connection per open chat page, closed and reopened every N seconds).
+        'live_chat' => true,
+        'stream_seconds' => 120,
 
         // Photos from the visit page: per photo (MB) and per visit.
         'photo_max_mb' => 10,

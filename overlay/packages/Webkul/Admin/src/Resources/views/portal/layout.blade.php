@@ -4,6 +4,8 @@
     $company = (string) config('lead_messages.company', 'TXN Home Services');
     $accent = preg_match('/^#[0-9a-fA-F]{6}$/', (string) config('lead_messages.accent')) ? config('lead_messages.accent') : '#0B84C6';
     $user = auth()->guard('user')->user();
+    $chatWorker = $user ? \Webkul\Admin\Models\Worker::forUser($user) : null;
+    $chatUnread = $chatWorker ? \Webkul\Admin\Support\Portal\WorkerChat::unreadForWorker($chatWorker->id) : 0;
 @endphp
 <!doctype html>
 <html lang="en">
@@ -20,6 +22,13 @@
 <body class="mw-body">
     <header class="mw-bar">
         <a class="mw-brand" href="{{ route('admin.my_work.index') }}">{{ $company }}</a>
+        @if ($chatWorker)
+            <a href="{{ route('admin.my_work.chat') }}" class="mw-bar-chat" @if (request()->routeIs('admin.my_work.chat')) aria-current="page" @endif>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Chat
+                <span class="mw-bar-count" id="mw-chat-count" @if (! $chatUnread) hidden @endif>{{ $chatUnread }}</span>
+            </a>
+        @endif
         @if ($user)
             <span class="mw-bar-user">{{ $user->name }}</span>
             <form method="POST" action="{{ route('admin.session.destroy') }}">

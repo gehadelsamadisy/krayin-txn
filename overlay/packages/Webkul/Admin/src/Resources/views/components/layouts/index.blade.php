@@ -284,6 +284,35 @@
 
     @stack('scripts')
 
+    {{-- TXN: unread worker messages on the sidebar's "Workers chat" item (counted when the page loads;
+         the Workers chat page itself updates live and calls window.txnWorkersChatBadge). --}}
+    @if (auth()->guard('user')->check() && bouncer()->hasPermission('workers_chat'))
+        <script>
+            (() => {
+                let count = {{ (int) \Webkul\Admin\Support\Portal\WorkerChat::unreadForAdmins() }};
+
+                const paint = () => {
+                    document.querySelectorAll('a[href*="/contacts/workers-chat"]').forEach((link) => {
+                        if (link.closest('.wc-page')) return;
+                        let badge = link.querySelector('.txn-wc-badge');
+                        if (! badge) {
+                            badge = document.createElement('span');
+                            badge.className = 'txn-wc-badge';
+                            badge.style.cssText = 'margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#d1453b;color:#fff;font:700 12px/20px system-ui,sans-serif;text-align:center;';
+                            (link.querySelector('p') || link).appendChild(badge);
+                        }
+                        badge.textContent = count > 99 ? '99+' : String(count);
+                        badge.hidden = count === 0;
+                    });
+                };
+
+                window.txnWorkersChatBadge = (n) => { count = Number(n) || 0; paint(); };
+                // Vue re-renders the page when it mounts on "load"; paint after that.
+                window.addEventListener('load', () => setTimeout(paint, 0));
+            })();
+        </script>
+    @endif
+
     {!! view_render_event('admin.layout.vue-app-mount.before') !!}
 
     <script>

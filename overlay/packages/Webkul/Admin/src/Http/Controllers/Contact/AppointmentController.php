@@ -208,10 +208,8 @@ class AppointmentController extends Controller
         $additional = is_array($activity->additional) ? $activity->additional : (json_decode((string) $activity->additional, true) ?: []);
         $start = CarbonImmutable::parse($activity->schedule_from);
         $cancelled = $activity->is_done && str_starts_with((string) $activity->title, 'Cancelled');
-        VisitThread::markRead($activity->id, 'admin');
 
         return view('admin::contacts.appointments.show', [
-            'messages' => VisitThread::messages($activity->id),
             'photos' => VisitThread::photos($activity->id),
             'problem' => VisitThread::problem($activity),
             'activity' => $activity,
@@ -291,58 +289,16 @@ class AppointmentController extends Controller
     }
 
     // =========================================================================
-    // Helpers
+    // Field visits: "Can't finish" reports and photos (VisitThread). The chat
+    // is per worker: Contact\WorkersChatController.
     // =========================================================================
 
-    /**
-     * "Admins only" as a real 403. Krayin's error handler (debug off) shows its
-     * error page with status 200, so abort(403) would look like a success.
-     */
-    // =========================================================================
-    // Field visits: chat with the worker, "Can't finish", photos (VisitThread)
-    // =========================================================================
-
-    /** Contacts > Workers > Visit messages: visits with a chat, unread and problems first. */
-    public function messages(): View
-    {
-        $threads = VisitThread::threadsForAdmins();
-        $ids = $threads->pluck('activity_id')->all();
-        $activities = ActivityProxy::modelClass()::query()->whereIn('id', $ids)->get()->keyBy('id');
-        $cards = WorkerPortal::visitCards($activities->values())->keyBy('id');
-
-        return view('admin::contacts.appointments.messages', [
-            'threads' => $threads->map(fn ($thread) => [
-                'thread' => $thread,
-                'card' => $cards[$thread->activity_id] ?? null,
-                'workers' => isset($activities[$thread->activity_id]) ? VisitThread::assignedWorkers($activities[$thread->activity_id])->pluck('name')->implode(', ') : '',
-            ])->sortByDesc(fn ($row) => [(int) (($row['card']['status'] ?? '') === 'problem'), (int) $row['thread']->unread, $row['thread']->id])->values(),
-        ]);
-    }
-
-    /** An admin's answer to the worker (texted to the worker). */
-    public function message(Request $request, int $id): RedirectResponse
-    {
-        $activity = $this->visit($id);
-        $validated = $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
-        ], ['body.required' => 'Write a message first.']);
-
-        VisitThread::post($activity, 'admin', trim($validated['body']), 'message', null, auth()->guard('user')->user());
-
-        return redirect()->to(route('admin.appointments.show', $id).'#chat')->with('success', 'Sent to the worker.');
-    }
-
-    /** Closes the worker's "Can't finish" report (the visit stays not done). */
+    /** Closes the worker's "Can't finish" report (the visit stays not done); the worker sees it in their chat. */
     public function problemHandled(Request $request, int $id): RedirectResponse
     {
-        $activity = $this->visit($id);
+        VisitThread::problemHandled($this->visit($id), auth()->guard('user')->user(), trim((string) $request->input('note', '')));
 
-        if (VisitThread::clearProblem($activity)) {
-            $note = trim((string) $request->input('note', ''));
-            VisitThread::post($activity, 'admin', 'Problem marked handled.'.($note !== '' ? "\n".mb_substr($note, 0, 1000) : ''), 'resolved', null, auth()->guard('user')->user());
-        }
-
-        return redirect()->to(route('admin.appointments.show', $id).'#chat')->with('success', 'Problem marked handled.');
+        return redirect()->to(route('admin.appointments.show', $id).'#worker')->with('success', 'Problem marked handled.');
     }
 
     public function photo(int $photo)
@@ -352,6 +308,14 @@ class AppointmentController extends Controller
         return VisitThread::photoResponse($row);
     }
 
+    // =========================================================================
+    // Helpers
+    // =========================================================================
+
+    /**
+     * "Admins only" as a real 403. Krayin's error handler (debug off) shows its
+     * error page with status 200, so abort(403) would look like a success.
+     */
     private function forbidden(): Response
     {
         return response()->view('admin::errors.index', ['errorCode' => 403], 403);

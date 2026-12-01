@@ -18,13 +18,18 @@ Route::controller(MyWorkController::class)->prefix('my-work')->group(function ()
 
     Route::get('route', 'route')->name('admin.my_work.route');
 
+    // Workers chat: one conversation with the office (button in the top bar).
+    Route::get('chat', 'chat')->name('admin.my_work.chat');
+
+    Route::post('chat', 'chatSend')->name('admin.my_work.chat.send');
+
+    Route::get('chat/stream', 'chatStream')->name('admin.my_work.chat.stream');
+
     Route::get('visits/{id}', 'show')->whereNumber('id')->name('admin.my_work.visits.show');
 
     Route::post('visits/{id}/done', 'done')->whereNumber('id')->name('admin.my_work.visits.done');
 
     Route::post('visits/{id}/notes', 'addNote')->whereNumber('id')->name('admin.my_work.visits.notes');
-
-    Route::post('visits/{id}/messages', 'message')->whereNumber('id')->name('admin.my_work.visits.messages');
 
     Route::post('visits/{id}/problem', 'problem')->whereNumber('id')->name('admin.my_work.visits.problem');
 

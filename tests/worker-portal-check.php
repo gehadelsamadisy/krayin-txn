@@ -255,20 +255,36 @@ try {
     ]);
     $workerA->update(['phone' => '+1 713 555 0199']);
     $twilioTo = fn () => Http::recorded()->filter(fn ($pair) => str_contains($pair[0]->url(), 'api.twilio.com'))->map(fn ($pair) => $pair[0]->data()['To'] ?? '')->values();
-    $msgs = fn (int $id) => DB::table('txn_visit_messages')->where('activity_id', $id)->orderBy('id')->get();
+    $chatOf = fn (int $workerId) => DB::table('txn_worker_messages')->where('worker_id', $workerId)->orderBy('id')->get();
+    config(['automation.visits.stream_seconds' => 0]);
+    $streamed = function ($response): string {
+        ob_start();
+        $response->sendContent();
+
+        return (string) ob_get_clean();
+    };
 
     // The visit was marked done above (a done visit shows "Undo" instead of the two buttons).
     $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 0]);
     $page = $call('GET', route('admin.my_work.visits.show', $visitA, false));
-    $check('Visit page (new look): own frame without Krayin\'s menus, Mark done / Can\'t finish / Photos / Chat', $page->getStatusCode() === 200
-        && str_contains($body($page), 'class="mw-bar"') && ! str_contains($body($page), 'admin.leads.index')
-        && str_contains($body($page), "Can't finish") && str_contains($body($page), 'Add photos') && str_contains($body($page), 'Chat with the office'), 'HTTP '.$page->getStatusCode());
+    $check('Visit page (new look): own frame with the Chat button, Mark done / Can\'t finish / Photos, no per-visit chat', $page->getStatusCode() === 200
+        && str_contains($body($page), 'class="mw-bar"') && str_contains($body($page), 'mw-bar-chat') && str_contains($body($page), "Can't finish")
+        && str_contains($body($page), 'Add photos') && str_contains($body($page), 'Message the office') && ! str_contains($body($page), 'id="chat-body"'), 'HTTP '.$page->getStatusCode());
+    $check('... Open in Maps goes to the visit\'s coordinates: Android chooser, Apple Maps, Google Maps, Waze', str_contains($body($page), 'geo:29.750000,-95.360000')
+        && str_contains($body($page), 'maps.apple.com/?daddr=29.750000,-95.360000') && str_contains($body($page), 'destination=29.750000,-95.360000') && str_contains($body($page), 'waze.com/ul?ll=29.750000,-95.360000'));
+    $check('A visit without coordinates -> Maps by its address', str_contains((string) json_encode(\Webkul\Admin\Support\Contact\MapsLink::for(null, null, '2 Portal Ave, Houston, TX 77002')), 'destination=2%20Portal%20Ave'));
+    $dayMaps = $call('GET', route('admin.my_work.index', ['date' => $day], false));
+    $check('Day list: Maps button with the coordinates', str_contains($body($dayMaps), 'geo:29.750000,-95.360000'));
 
-    $call('POST', route('admin.my_work.visits.messages', $visitA, false), ['body' => 'Running 10 minutes late.']);
-    $first = $msgs($visitA)->first();
-    $check('Worker writes to the office -> saved as the worker\'s message', $first && $first->sender === 'worker' && $first->body === 'Running 10 minutes late.' && (int) $first->worker_id === $workerA->id && $first->read_by_admin_at === null);
-    $call('POST', route('admin.my_work.visits.messages', $visitB, false), ['body' => 'Should not land']);
-    $check('... not on another worker\'s visit', $msgs($visitB)->isEmpty());
+    // Workers chat: one conversation per worker.
+    $call('POST', route('admin.my_work.chat.send', [], false), ['body' => 'Running 10 minutes late.']);
+    $first = $chatOf($workerA->id)->first();
+    $check('Worker writes in the chat -> saved in their own conversation, unread for the admins', $first && $first->sender === 'worker' && $first->body === 'Running 10 minutes late.' && $first->activity_id === null && $first->read_by_admin_at === null);
+    \Webkul\Admin\Support\Portal\WorkerChat::post($workerB, 'admin', 'Only for Bob', 'message', null, $admin);
+    $chatPage = $call('GET', route('admin.my_work.chat', [], false));
+    $check('Chat page shows the worker\'s own conversation only', $chatPage->getStatusCode() === 200 && str_contains($body($chatPage), 'Running 10 minutes late.') && ! str_contains($body($chatPage), 'Only for Bob'), 'HTTP '.$chatPage->getStatusCode());
+    $stream = $streamed($call('GET', route('admin.my_work.chat.stream', [], false)));
+    $check('... its live connection answers (ready + unread count, then bye)', str_contains($stream, 'event: ready') && str_contains($stream, '"unread"') && str_contains($stream, 'event: bye'), substr($stream, 0, 200));
     $check('Admins who get the email: active users with "All" permissions', in_array($admin->email, \Webkul\Admin\Support\Portal\VisitThread::adminEmails(), true) && ! in_array($workerUser->email, \Webkul\Admin\Support\Portal\VisitThread::adminEmails(), true));
 
     $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Other', 'note' => '']);
@@ -277,8 +293,9 @@ try {
     $check('... a reason not in the list -> refused', data_get($additional($visitA), 'txn.problem') === null);
     $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Customer not home', 'note' => 'Knocked and called twice.']);
     $problem = data_get($additional($visitA), 'txn.problem');
-    $check('Can\'t finish -> stored on the visit, not done any more, posted in the chat', ($problem['reason'] ?? null) === 'Customer not home' && ($problem['note'] ?? null) === 'Knocked and called twice.'
-        && (int) DB::table('activities')->where('id', $visitA)->value('is_done') === 0 && $msgs($visitA)->last()->kind === 'problem', json_encode($problem));
+    $last = $chatOf($workerA->id)->last();
+    $check('Can\'t finish -> stored on the visit, not done any more, posted in the worker\'s chat with the visit', ($problem['reason'] ?? null) === 'Customer not home' && ($problem['note'] ?? null) === 'Knocked and called twice.'
+        && (int) DB::table('activities')->where('id', $visitA)->value('is_done') === 0 && $last->kind === 'problem' && (int) $last->activity_id === $visitA && str_contains($last->body, 'Portal Customer One'), json_encode($problem));
     $dayAgain = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('... the day shows it as "Couldn\'t finish"', str_contains($body($dayAgain), 'is-problem') && str_contains($body($dayAgain), 'Couldn&#039;t finish'));
 
@@ -311,22 +328,29 @@ try {
     $as($admin);
     $before = $twilioTo()->count();
     $adminPage = $call('GET', route('admin.appointments.show', $visitA, false));
-    $check('Appointment page shows the problem, the photos and the chat', $adminPage->getStatusCode() === 200 && str_contains($body($adminPage), "can't finish: Customer not home")
-        && str_contains($body($adminPage), route('admin.appointments.photos.show', $photoRows->first()->id, false)) && str_contains($body($adminPage), 'Running 10 minutes late.'), 'HTTP '.$adminPage->getStatusCode());
-    $check('... opening it marks the worker\'s messages read', $msgs($visitA)->whereNull('read_by_admin_at')->isEmpty());
+    $check('Appointment page shows the problem, the photos, a link to the worker\'s chat, Maps by coordinates (no chat on it)', $adminPage->getStatusCode() === 200 && str_contains($body($adminPage), "can't finish: Customer not home")
+        && str_contains($body($adminPage), route('admin.appointments.photos.show', $photoRows->first()->id, false)) && str_contains($body($adminPage), 'Open chat with Portal Check Alice')
+        && str_contains($body($adminPage), 'geo:29.750000,-95.360000') && ! str_contains($body($adminPage), 'Running 10 minutes late.'), 'HTTP '.$adminPage->getStatusCode());
     $check('Admin opens a worker photo', $call('GET', route('admin.appointments.photos.show', $photoRows->first()->id, false))->getStatusCode() === 200);
-    $call('POST', route('admin.appointments.messages.store', $visitA, false), ['body' => 'OK, try again at 3 PM.']);
-    $check('Admin answers -> saved, and the worker gets a text with the link', $msgs($visitA)->last()->sender === 'admin' && $twilioTo()->count() === $before + 1 && $twilioTo()->last() === '+17135550199', $twilioTo()->implode(','));
+    $check('Sidebar: "Workers chat" item for admins', collect(config('menu.admin'))->contains(fn ($item) => $item['key'] === 'workers_chat') && bouncer()->hasPermission('workers_chat'));
+    $wc = $call('GET', route('admin.workers_chat.index', ['worker' => $workerA->id], false));
+    $check('Workers chat page: the worker in the list, their conversation with the problem and a link to the visit', $wc->getStatusCode() === 200 && str_contains($body($wc), 'Portal Check Alice')
+        && str_contains($body($wc), 'Running 10 minutes late.') && str_contains($body($wc), 'Knocked and called twice.') && str_contains($body($wc), route('admin.appointments.show', $visitA, false)), 'HTTP '.$wc->getStatusCode());
+    $check('... opening it marks the worker\'s messages read', $chatOf($workerA->id)->where('sender', 'worker')->whereNull('read_by_admin_at')->isEmpty());
+    $adminStream = $streamed($call('GET', route('admin.workers_chat.stream', [], false)));
+    $check('... its live connection answers', str_contains($adminStream, 'event: ready') && str_contains($adminStream, 'event: bye'), substr($adminStream, 0, 200));
+    $call('POST', route('admin.workers_chat.send', $workerA->id, false), ['body' => 'OK, try again at 3 PM.']);
+    $check('Admin answers -> saved in the worker\'s chat, and the worker gets a text with the link', $chatOf($workerA->id)->last()->sender === 'admin' && $twilioTo()->count() === $before + 1 && $twilioTo()->last() === '+17135550199', $twilioTo()->implode(','));
     $call('POST', route('admin.appointments.problem.handled', $visitA, false), ['note' => 'Rescheduled with the customer.']);
-    $check('Mark handled -> problem closed (kept in the history), noted in the chat', data_get($additional($visitA), 'txn.problem') === null && count(data_get($additional($visitA), 'txn.problem_history', [])) === 1 && $msgs($visitA)->last()->kind === 'resolved');
-    $list = $call('GET', route('admin.appointments.messages.index', [], false));
-    $check('Visit messages page lists the visit', $list->getStatusCode() === 200 && str_contains($body($list), 'Portal Customer One'), 'HTTP '.$list->getStatusCode());
+    $check('Mark handled -> problem closed (kept in the history), noted in the worker\'s chat', data_get($additional($visitA), 'txn.problem') === null && count(data_get($additional($visitA), 'txn.problem_history', [])) === 1 && $chatOf($workerA->id)->last()->kind === 'resolved');
+    $routesPage = $call('GET', route('admin.contacts.workers.routes', ['date' => $day], false));
+    $check('Workers Routes: an Open in Maps button for the stop, by its coordinates', $routesPage->getStatusCode() === 200 && str_contains($body($routesPage), 'wr-stop-maps') && str_contains($body($routesPage), 'waze.com/ul?ll=29.750000,-95.360000'), 'HTTP '.$routesPage->getStatusCode());
 
     // Mark done closes an open problem.
     $as($workerUser);
     $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Customer not home']);
-    $call('GET', route('admin.my_work.visits.show', $visitA, false));
-    $check('Worker opening the visit marks the office\'s answer read', $msgs($visitA)->where('sender', 'admin')->whereNull('read_by_worker_at')->isEmpty());
+    $call('GET', route('admin.my_work.chat', [], false));
+    $check('Worker opening the chat marks the office\'s answers read', $chatOf($workerA->id)->where('sender', 'admin')->whereNull('read_by_worker_at')->isEmpty());
     $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 1]);
     $check('Mark done after "Can\'t finish" -> done, problem closed', (int) DB::table('activities')->where('id', $visitA)->value('is_done') === 1 && data_get($additional($visitA), 'txn.problem') === null);
 

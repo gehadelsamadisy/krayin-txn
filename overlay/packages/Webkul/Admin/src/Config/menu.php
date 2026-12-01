@@ -149,6 +149,14 @@ return [
         'sort' => 6,
         'icon-class' => 'icon-contact',
     ], [
+        // TXN: one conversation per worker with the office (WorkersChatController;
+        // permission workers_chat). Unread count added by the layout (live).
+        'key' => 'workers_chat',
+        'name' => 'Workers chat',
+        'route' => 'admin.workers_chat.index',
+        'sort' => 6.1,
+        'icon-class' => 'icon-note',
+    ], [
         'key' => 'contacts.persons',
         'name' => 'admin::app.layouts.persons',
         'route' => 'admin.contacts.persons.index',

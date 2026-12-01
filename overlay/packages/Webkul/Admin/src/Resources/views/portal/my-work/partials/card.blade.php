@@ -1,4 +1,4 @@
-{{-- One stop on the day timeline. Data: $card (WorkerPortal::visitCards), $unread (new messages from the office). --}}
+{{-- One stop on the day timeline. Data: $card (WorkerPortal::visitCards). --}}
 @php
     $time = fn ($value) => $value ? $value->format('g:i') : '';
     $ampm = fn ($value) => $value ? $value->format('A') : '';
@@ -26,9 +26,6 @@
             @if ($card['is_task'])
                 <span class="mw-chip">Internal booking</span>
             @endif
-            @if ($unread > 0)
-                <span class="mw-chip is-new">{{ $unread }} new from the office</span>
-            @endif
         </div>
 
         @if ($card['address'])
@@ -47,12 +44,7 @@
                         Call
                     </a>
                 @endif
-                @if ($card['maps_url'])
-                    <a class="mw-btn" href="{{ $card['maps_url'] }}" target="_blank" rel="noopener">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                        Maps
-                    </a>
-                @endif
+                @include('admin::partials.maps-button', ['maps' => $card['maps'], 'class' => 'mw-btn', 'text' => 'Maps'])
                 <a class="mw-btn is-primary" href="{{ $detailUrl }}">Open visit</a>
             </div>
         @endif

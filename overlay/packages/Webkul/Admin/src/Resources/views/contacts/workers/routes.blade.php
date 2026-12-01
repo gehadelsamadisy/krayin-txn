@@ -30,6 +30,7 @@
                     'lon' => $route['start'][1],
                     'title' => 'Start',
                     'lines' => [],
+                    'maps' => \Webkul\Admin\Support\Contact\MapsLink::for($route['start'][0], $route['start'][1], $route['worker']->start_address, 'Start'),
                 ];
                 $starts[$key]['lines'][] = $route['worker']->name.': '.$route['worker']->start_address;
             }
@@ -43,6 +44,7 @@
                     'lat' => $stop['lat'],
                     'lon' => $stop['lon'],
                     'title' => $route['worker']->name.', stop '.($number + 1).': '.$stop['customer'],
+                    'maps' => \Webkul\Admin\Support\Contact\MapsLink::for($stop['lat'], $stop['lon'], $stop['address'], $stop['customer']),
                     'lines' => array_values(array_filter([
                         $time($stop['start']).' – '.$time($stop['end']).($stop['done'] ? ' (done)' : ''),
                         $stop['address'],
@@ -179,6 +181,7 @@
                                             <div class="wr-stop-name">{{ $stop['customer'] }}</div>
                                             <div class="wr-stop-addr">{{ $stop['address'] }}</div>
                                         </button>
+                                        <div class="wr-stop-maps" v-pre>@include('admin::partials.maps-button', ['maps' => \Webkul\Admin\Support\Contact\MapsLink::for($stop['lat'], $stop['lon'], $stop['address'], $stop['customer'])])</div>
                                     </li>
                                 @endforeach
 
@@ -254,6 +257,15 @@
                         }
                         content.appendChild(row);
                     });
+
+                    // "Open in Maps": same data-maps-* link as the list buttons (partials/maps-button).
+                    if (point.maps) {
+                        const maps = Object.assign(document.createElement('a'), { href: point.maps.google, target: '_blank', rel: 'noopener', className: 'txn-maps-btn wr-popup-maps', textContent: 'Open in Maps' });
+                        maps.dataset.mapsGeo = point.maps.geo;
+                        maps.dataset.mapsApple = point.maps.apple;
+                        maps.dataset.mapsWaze = point.maps.waze;
+                        content.appendChild(maps);
+                    }
 
                     return content;
                 };

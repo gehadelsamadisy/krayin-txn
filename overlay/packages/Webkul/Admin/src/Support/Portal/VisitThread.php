@@ -18,11 +18,10 @@ use Webkul\Admin\Support\Contact\SmsSender;
 /**
  * Everything on one field visit (an activity) besides the booking itself:
  *
- *   chat      worker <-> admins (txn_visit_messages). A worker's message emails
- *             the admins; an admin's answer texts the assigned worker(s).
  *   problem   "Can't finish": a reason + note from the worker. Kept on the
  *             activity (additional.txn.problem) until the visit is marked done
- *             or an admin marks it handled; also posted in the chat.
+ *             or an admin marks it handled; also posted in the worker's chat
+ *             (WorkerChat, which emails the admins).
  *   photos    files on the local disk (txn/visit-photos/{activity}), served
  *             only through Krayin routes that check who is asking.
  *
@@ -37,11 +36,6 @@ final class VisitThread
 
     /** Browsers can show these inline; HEIC is offered as a download. */
     public const INLINE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
-
-    public static function messages(int $activityId): Collection
-    {
-        return DB::table('txn_visit_messages')->where('activity_id', $activityId)->orderBy('id')->get();
-    }
 
     public static function photos(int $activityId): Collection
     {
@@ -65,68 +59,6 @@ final class VisitThread
         return is_array($problem) && ! empty($problem['reason']) ? $problem : null;
     }
 
-    /**
-     * A chat message. $sender: worker | admin. $kind: message | problem | resolved.
-     * Sends the alert for it (worker -> admins by email, admin -> worker by text).
-     */
-    public static function post($activity, string $sender, string $body, string $kind = 'message', ?Worker $worker = null, $user = null): int
-    {
-        $name = $sender === 'worker'
-            ? ($worker?->name ?? 'Worker')
-            : (trim((string) ($user->name ?? '')) ?: 'Office');
-
-        $id = (int) DB::table('txn_visit_messages')->insertGetId([
-            'activity_id' => $activity->id,
-            'sender' => $sender,
-            'user_id' => $user->id ?? null,
-            'worker_id' => $worker?->id,
-            'sender_name' => mb_substr($name, 0, 120),
-            'kind' => $kind,
-            'body' => $body,
-            // Your own message counts as read on your side.
-            'read_by_admin_at' => $sender === 'admin' ? now() : null,
-            'read_by_worker_at' => $sender === 'worker' ? now() : null,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        $card = WorkerPortal::visitCards(collect([$activity]))->first();
-        $what = self::visitLine($card);
-        [$leadId, $personId] = self::links((int) $activity->id);
-
-        $event = match ($kind) {
-            'problem' => ['visit_problem', "{$name} can't finish the visit ({$what}): ".mb_strimwidth($body, 0, 200, '…')],
-            'resolved' => ['visit_problem_handled', "{$name} marked the problem handled ({$what})"],
-            default => ['visit_message', ($sender === 'worker' ? "{$name} wrote to the office" : "{$name} wrote to the worker")." about {$what}: ".mb_strimwidth($body, 0, 200, '…')],
-        };
-        PipelineEvents::record($event[0], $event[1], ['activity_id' => $activity->id, 'message_id' => $id], $leadId, $personId);
-
-        if ($sender === 'worker' && config('automation.visits.chat_admin_email', true)) {
-            $subject = $kind === 'problem'
-                ? "Problem: {$name} can't finish {$what}"
-                : "Message from {$name}: {$what}";
-            self::emailAdmins($subject, implode("\n", [
-                $kind === 'problem' ? "{$name} can't finish this visit." : "{$name} wrote about this visit:",
-                '',
-                $body,
-                '',
-                'Visit: '.$what,
-                'Address: '.($card['address'] ?? 'not known'),
-                '',
-                'Answer in Krayin: '.route('admin.appointments.show', $activity->id).'#chat',
-            ]));
-        }
-
-        if ($sender === 'admin' && $kind === 'message' && config('automation.visits.chat_worker_sms', true)) {
-            foreach (self::assignedWorkers($activity) as $assigned) {
-                app(SmsSender::class)->sendToStaff($assigned->phone, mb_strimwidth("Office ({$name}) about {$what}: {$body}", 0, 300, '…')
-                    .' Reply: '.route('admin.my_work.visits.show', $activity->id));
-            }
-        }
-
-        return $id;
-    }
-
     /** "Can't finish": stored on the visit and posted in the chat (emails the admins). */
     public static function reportProblem($activity, Worker $worker, string $reason, string $note, $user): void
     {
@@ -141,7 +73,24 @@ final class VisitThread
         ];
         self::saveAdditional($activity, $additional);
 
-        self::post($activity, 'worker', trim("Can't finish: {$reason}.".($note !== '' ? "\n{$note}" : '')), 'problem', $worker, $user);
+        $what = self::visitLine(WorkerPortal::visitCards(collect([$activity]))->first());
+        WorkerChat::post($worker, 'worker', trim("Can't finish ({$what}): {$reason}.".($note !== '' ? "\n{$note}" : '')), 'problem', (int) $activity->id, $user);
+    }
+
+    /** An admin closes the problem; the worker sees it in their chat. Returns whether there was one. */
+    public static function problemHandled($activity, $user, string $note = ''): bool
+    {
+        if (! self::clearProblem($activity)) {
+            return false;
+        }
+
+        $what = self::visitLine(WorkerPortal::visitCards(collect([$activity]))->first());
+
+        foreach (self::assignedWorkers($activity) as $worker) {
+            WorkerChat::post($worker, 'admin', trim("Problem handled ({$what}).".($note !== '' ? "\n".mb_substr($note, 0, 1000) : '')), 'resolved', (int) $activity->id, $user);
+        }
+
+        return true;
     }
 
     /** Clears an open problem (visit marked done, or an admin handled it). Returns whether there was one. */
@@ -158,58 +107,6 @@ final class VisitThread
         self::saveAdditional($activity, $additional);
 
         return true;
-    }
-
-    /** $reader: worker | admin. Marks the other side's messages as read. */
-    public static function markRead(int $activityId, string $reader): void
-    {
-        $column = $reader === 'admin' ? 'read_by_admin_at' : 'read_by_worker_at';
-
-        DB::table('txn_visit_messages')->where('activity_id', $activityId)->whereNull($column)->update([$column => now()]);
-    }
-
-    /** Unread messages from the other side, per activity id. */
-    public static function unread(array $activityIds, string $reader): array
-    {
-        if (! $activityIds) {
-            return [];
-        }
-
-        $column = $reader === 'admin' ? 'read_by_admin_at' : 'read_by_worker_at';
-
-        return DB::table('txn_visit_messages')
-            ->whereIn('activity_id', $activityIds)
-            ->whereNull($column)
-            ->selectRaw('activity_id, COUNT(*) AS n')
-            ->groupBy('activity_id')
-            ->pluck('n', 'activity_id')
-            ->map(fn ($n) => (int) $n)
-            ->all();
-    }
-
-    /** Visits with a chat, newest message first, for the admins' list: [activity_id, last message, unread, open problem]. */
-    public static function threadsForAdmins(int $limit = 100): Collection
-    {
-        $last = DB::table('txn_visit_messages')
-            ->selectRaw('activity_id, MAX(id) AS last_id, SUM(CASE WHEN read_by_admin_at IS NULL THEN 1 ELSE 0 END) AS unread')
-            ->groupBy('activity_id');
-
-        return DB::table('txn_visit_messages AS m')
-            ->joinSub($last, 'l', 'l.last_id', '=', 'm.id')
-            ->join('activities AS a', 'a.id', '=', 'm.activity_id')
-            ->orderByDesc('l.unread')
-            ->orderByDesc('m.id')
-            ->limit($limit)
-            ->get(['m.*', 'l.unread', 'a.title AS activity_title', 'a.schedule_from', 'a.additional AS activity_additional']);
-    }
-
-    public static function unreadForAdmins(): int
-    {
-        try {
-            return (int) DB::table('txn_visit_messages')->where('sender', 'worker')->whereNull('read_by_admin_at')->count();
-        } catch (Throwable) {
-            return 0; // table not there yet (before the migration)
-        }
     }
 
     /**

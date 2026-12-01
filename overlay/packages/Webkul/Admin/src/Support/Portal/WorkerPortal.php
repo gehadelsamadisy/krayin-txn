@@ -169,7 +169,7 @@ final class WorkerPortal
                 'customer' => $people->pluck('name')->filter()->implode(', '),
                 'phones' => $phones,
                 'address' => filled($address) ? $address : null,
-                'maps_url' => filled($address) ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($address) : null,
+                'maps' => \Webkul\Admin\Support\Contact\MapsLink::for($activity->latitude ?? null, $activity->longitude ?? null, filled($address) ? $address : null, $people->pluck('name')->filter()->implode(', ') ?: null),
                 'service' => $service !== '' ? $service : null,
                 'request' => $activityLeads->pluck('description')->filter()->map(fn ($text) => trim((string) $text))->unique()->implode("\n\n") ?: null,
                 'booking_notes' => self::bookingNotes((string) $activity->comment),

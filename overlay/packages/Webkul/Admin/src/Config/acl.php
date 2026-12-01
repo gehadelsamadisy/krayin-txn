@@ -110,8 +110,15 @@ return [
         // only give those two to the Administrator role.
         'key' => 'appointments',
         'name' => 'Appointments',
-        'route' => ['admin.appointments.show', 'admin.appointments.check', 'admin.appointments.suggest', 'admin.appointments.customers', 'admin.appointments.messages.index', 'admin.appointments.messages.store', 'admin.appointments.problem.handled', 'admin.appointments.photos.show'],
+        'route' => ['admin.appointments.show', 'admin.appointments.check', 'admin.appointments.suggest', 'admin.appointments.customers', 'admin.appointments.problem.handled', 'admin.appointments.photos.show'],
         'sort' => 2.3,
+    ], [
+        // TXN: Workers chat (sidebar; Contact\WorkersChatController): one
+        // conversation per worker with the office. Admins have it anyway.
+        'key' => 'workers_chat',
+        'name' => 'Workers chat',
+        'route' => ['admin.workers_chat.index', 'admin.workers_chat.send', 'admin.workers_chat.stream'],
+        'sort' => 2.35,
     ], [
         'key' => 'appointments.create',
         'name' => 'Book an appointment',
@@ -135,7 +142,7 @@ return [
         // these keys (Support\Portal\WorkerPortal::PERMISSIONS).
         'key' => 'my_work',
         'name' => 'My work',
-        'route' => ['admin.my_work.index', 'admin.my_work.week', 'admin.my_work.route'],
+        'route' => ['admin.my_work.index', 'admin.my_work.week', 'admin.my_work.route', 'admin.my_work.chat', 'admin.my_work.chat.send', 'admin.my_work.chat.stream'],
         'sort' => 2.6,
     ], [
         'key' => 'my_work.visits',
@@ -144,8 +151,8 @@ return [
         'sort' => 1,
     ], [
         'key' => 'my_work.visits.update',
-        'name' => 'Mark done, notes, photos, chat with the office',
-        'route' => ['admin.my_work.visits.done', 'admin.my_work.visits.notes', 'admin.my_work.visits.messages', 'admin.my_work.visits.problem', 'admin.my_work.visits.photos'],
+        'name' => "Mark done, Can't finish, notes, photos",
+        'route' => ['admin.my_work.visits.done', 'admin.my_work.visits.notes', 'admin.my_work.visits.problem', 'admin.my_work.visits.photos'],
         'sort' => 1,
     ], [
         'key' => 'quotes',

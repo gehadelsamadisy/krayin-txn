@@ -31,9 +31,9 @@
             </div>
 
             <div class="tc-top-actions">
-                @if (bouncer()->hasPermission('appointments'))
-                    @php $visitUnread = \Webkul\Admin\Support\Portal\VisitThread::unreadForAdmins(); @endphp
-                    <a href="{{ route('admin.appointments.messages.index') }}" class="secondary-button">Visit messages{{ $visitUnread ? " ({$visitUnread})" : '' }}</a>
+                @if (bouncer()->hasPermission('workers_chat'))
+                    @php $chatUnread = \Webkul\Admin\Support\Portal\WorkerChat::unreadForAdmins(); @endphp
+                    <a href="{{ route('admin.workers_chat.index') }}" class="secondary-button">Workers chat{{ $chatUnread ? " ({$chatUnread})" : '' }}</a>
                 @endif
 
                 <a href="{{ route('admin.contacts.workers.routes') }}" class="secondary-button">Routes</a>

@@ -223,6 +223,8 @@
         .wr-marker.is-done { opacity: .5; }
         .wr-popup { color: #1f2937; font: 13px/1.5 Inter, Arial, sans-serif; }
         .wr-popup strong { display: block; }
+        .wr-popup .wr-popup-maps { margin-top: 8px; color: #1f2937; }
+        .wr-stop-maps { grid-column: 2; margin: 2px 0 6px; }
         .wr-popup .wr-popup-muted { color: #6b7280; }
         .wr-marker-icon { background: none; border: 0; }
         #wr-map .leaflet-popup-content { margin: 10px 14px; min-width: 180px; }

@@ -55,9 +55,7 @@
                     <div><span>When</span><strong>{{ $start->format('D M j, g:i A') }} – {{ $end->format('g:i A') }}</strong></div>
                     <div><span>Worker</span><strong>{{ $assigned->pluck('name')->implode(', ') ?: 'Not assigned' }}</strong></div>
                     <div><span>Address</span><strong>{{ $activity->location ?: 'No address' }}</strong>
-                        @if ($activity->location)
-                            <small><a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($activity->location) }}" target="_blank" rel="noopener">Open in Maps</a></small>
-                        @endif
+                        <small v-pre>@include('admin::partials.maps-button', ['maps' => \Webkul\Admin\Support\Contact\MapsLink::for($activity->latitude, $activity->longitude, $activity->location, $customer['name'] ?? null)])</small>
                     </div>
                     @if ($lead)
                         <div><span>Lead</span><a href="{{ route('admin.leads.view', $lead->id) }}">{{ trim(preg_replace('/\s*\[TXN-[A-Z]+-[^\]]*\]/', '', (string) $lead->title)) }}</a></div>
@@ -68,54 +66,51 @@
                 </div>
             </section>
 
-            {{-- The worker: "Can't finish" report, photos, chat (Support\Portal\VisitThread) --}}
-            <section class="tc-card {{ $problem ? 'tc-guard-on' : 'is-plain' }}" id="chat">
-                @include('admin::settings.txn.partials.card-head', ['icon' => 'message', 'title' => 'Worker chat & photos', 'text' => 'Messages and photos from the worker\'s My work page. Your answer is texted to the worker.'])
-                <div class="tc-body ap-chat" v-pre>
-                    @if ($problem)
-                        <div class="ap-problem" role="status">
-                            <strong>{{ $problem['by'] ?? 'The worker' }} can't finish: {{ $problem['reason'] }}</strong>
-                            @if (! empty($problem['note']))
-                                <p>{{ $problem['note'] }}</p>
-                            @endif
-                            <small>{{ isset($problem['at']) ? \Carbon\CarbonImmutable::parse($problem['at'])->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') : '' }}. Sort it out in the chat, then mark it handled (or reschedule or cancel below).</small>
-                            <form method="POST" action="{{ route('admin.appointments.problem.handled', $activity->id) }}" class="ap-problem-form">
-                                @csrf
-                                <input type="text" name="note" maxlength="1000" class="tc-input" placeholder="What was decided (optional)">
-                                <button type="submit" class="tc-btn">Mark handled</button>
-                            </form>
-                        </div>
-                    @endif
-
-                    @if ($photos->isNotEmpty())
-                        <div class="ap-photos">
-                            @foreach ($photos as $photo)
-                                @php $url = route('admin.appointments.photos.show', $photo->id); @endphp
-                                @if (in_array($photo->mime, \Webkul\Admin\Support\Portal\VisitThread::INLINE_MIMES, true))
-                                    <a href="{{ $url }}" target="_blank" rel="noopener" title="{{ $photo->uploaded_by }}, {{ \Carbon\Carbon::parse($photo->created_at)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') }}"><img src="{{ $url }}" alt="Photo {{ $loop->iteration }} from the visit" loading="lazy"></a>
-                                @else
-                                    <a href="{{ $url }}" class="is-file">{{ strtoupper(pathinfo($photo->path, PATHINFO_EXTENSION)) }} photo {{ $loop->iteration }}</a>
+            {{-- The worker: "Can't finish" report and photos (Support\Portal\VisitThread); the chat is per worker (Workers chat). --}}
+            @if ($problem || $photos->isNotEmpty() || $assigned->isNotEmpty())
+                <section class="tc-card {{ $problem ? 'tc-guard-on' : 'is-plain' }}" id="worker">
+                    @include('admin::settings.txn.partials.card-head', ['icon' => 'wrench', 'title' => 'From the worker', 'text' => '"Can\'t finish" reports and photos from the worker\'s My work page.'])
+                    <div class="tc-body ap-chat" v-pre>
+                        @if ($problem)
+                            <div class="ap-problem" role="status">
+                                <strong>{{ $problem['by'] ?? 'The worker' }} can't finish: {{ $problem['reason'] }}</strong>
+                                @if (! empty($problem['note']))
+                                    <p>{{ $problem['note'] }}</p>
                                 @endif
-                            @endforeach
-                        </div>
-                    @endif
+                                <small>{{ isset($problem['at']) ? \Carbon\CarbonImmutable::parse($problem['at'])->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') : '' }}. Sort it out in the Workers chat, then mark it handled (or reschedule or cancel below).</small>
+                                <form method="POST" action="{{ route('admin.appointments.problem.handled', $activity->id) }}" class="ap-problem-form">
+                                    @csrf
+                                    <input type="text" name="note" maxlength="1000" class="tc-input" placeholder="What was decided (optional)">
+                                    <button type="submit" class="tc-btn">Mark handled</button>
+                                </form>
+                            </div>
+                        @endif
 
-                    @forelse ($messages as $msg)
-                        <div @class(['ap-msg', 'is-worker' => $msg->sender === 'worker', 'is-problem' => $msg->kind === 'problem', 'is-resolved' => $msg->kind === 'resolved'])>
-                            <small>{{ $msg->sender_name }}, {{ \Carbon\Carbon::parse($msg->created_at)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') }}</small>{{ $msg->body }}
-                        </div>
-                    @empty
-                        <p class="ap-muted">No messages yet. Write to the worker here: they get a text with a link to this visit.</p>
-                    @endforelse
+                        @if ($photos->isNotEmpty())
+                            <div class="ap-photos">
+                                @foreach ($photos as $photo)
+                                    @php $url = route('admin.appointments.photos.show', $photo->id); @endphp
+                                    @if (in_array($photo->mime, \Webkul\Admin\Support\Portal\VisitThread::INLINE_MIMES, true))
+                                        <a href="{{ $url }}" target="_blank" rel="noopener" title="{{ $photo->uploaded_by }}, {{ \Carbon\Carbon::parse($photo->created_at)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') }}"><img src="{{ $url }}" alt="Photo {{ $loop->iteration }} from the visit" loading="lazy"></a>
+                                    @else
+                                        <a href="{{ $url }}" class="is-file">{{ strtoupper(pathinfo($photo->path, PATHINFO_EXTENSION)) }} photo {{ $loop->iteration }}</a>
+                                    @endif
+                                @endforeach
+                            </div>
+                        @elseif (! $problem)
+                            <p class="ap-muted">No photos or problems reported yet.</p>
+                        @endif
 
-                    <form method="POST" action="{{ route('admin.appointments.messages.store', $activity->id) }}" class="ap-reply">
-                        @csrf
-                        <textarea name="body" maxlength="2000" required rows="2" class="tc-input" placeholder="Message to {{ $assigned->pluck('name')->implode(', ') ?: 'the worker' }}">{{ old('body') }}</textarea>
-                        @error('body') <p class="ap-check" data-kind="bad">{{ $message }}</p> @enderror
-                        <button type="submit" class="primary-button">Send to worker</button>
-                    </form>
-                </div>
-            </section>
+                        @if (bouncer()->hasPermission('workers_chat'))
+                            <div class="ap-choice">
+                                @foreach ($assigned as $assignedWorker)
+                                    <a href="{{ route('admin.workers_chat.index', ['worker' => $assignedWorker->id]) }}" class="tc-btn">@include('admin::settings.txn.partials.icon', ['name' => 'message', 'size' => 14]) Open chat with {{ $assignedWorker->name }}</a>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </section>
+            @endif
 
             {{-- Admin actions --}}
             @if ($open && ($canReschedule || $canCancel))

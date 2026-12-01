@@ -1,5 +1,5 @@
 {{-- My work > one visit (MyWorkController::show): customer, Call / Maps, Mark done or Can't finish,
-     photos, chat with the office, notes. Data: $card, $messages, $photos, $reasons, $maxPhotos, $maxMb. --}}
+     photos, notes, a link to the chat. Data: $card, $photos, $reasons, $maxPhotos, $maxMb. --}}
 @extends('admin::portal.layout')
 
 @section('title', 'Visit: '.($card['customer'] ?: $card['title']))
@@ -38,14 +38,12 @@
                 @foreach ($card['phones'] as $phone)
                     <a class="mw-btn" href="tel:{{ preg_replace('/[^\d+]/', '', $phone) }}">Call {{ $phone }}</a>
                 @endforeach
-                @if ($card['maps_url'])
-                    <a class="mw-btn" href="{{ $card['maps_url'] }}" target="_blank" rel="noopener">Open in Maps</a>
-                @endif
+                @include('admin::partials.maps-button', ['maps' => $card['maps'], 'class' => 'mw-btn'])
             </div>
         @endif
 
         <dl class="mw-facts">
-            <div><dt>Address</dt><dd>{{ $card['address'] ?: 'No address saved. Ask the office in the chat below.' }}</dd></div>
+            <div><dt>Address</dt><dd>{{ $card['address'] ?: 'No address saved. Ask the office in the chat.' }}</dd></div>
             @if ($card['customer'] && $card['title'] && ! str_contains($card['title'], $card['customer']))
                 <div><dt>Booking</dt><dd>{{ $card['title'] }}</dd></div>
             @endif
@@ -151,33 +149,11 @@
         @endif
     </section>
 
-    {{-- Chat with the office --}}
-    <section class="mw-panel mw-section" id="chat">
-        <h2>Chat with the office</h2>
-
-        @if ($messages->isNotEmpty())
-            <div class="mw-chat">
-                @foreach ($messages as $msg)
-                    @php $mine = $msg->sender === 'worker'; @endphp
-                    <div @class(['mw-msg', 'is-me' => $mine, 'is-office' => ! $mine, 'is-problem' => $msg->kind === 'problem', 'is-resolved' => $msg->kind === 'resolved'])>
-                        <small>{{ $mine ? 'You' : $msg->sender_name }}, {{ $at($msg->created_at) }}</small>{{ $msg->body }}
-                    </div>
-                @endforeach
-            </div>
-        @else
-            <p class="mw-sub" style="margin: 0;">Running late, a problem at the house, a question? Write to the office here. They get it by email right away.</p>
-        @endif
-
-        @if ($canUpdate)
-            <form method="POST" action="{{ route('admin.my_work.visits.messages', $card['id']) }}" style="display: flex; flex-direction: column; gap: 10px;">
-                @csrf
-                <label for="chat-body" class="sr-only">Message to the office</label>
-                <textarea id="chat-body" name="body" maxlength="2000" required class="mw-textarea" style="min-height: 72px;" placeholder="Message to the office">{{ old('body') }}</textarea>
-                @error('body') <p class="mw-error" role="alert">{{ $message }}</p> @enderror
-                <button type="submit" class="mw-btn is-primary">Send</button>
-            </form>
-        @endif
-    </section>
+    {{-- Questions go to the one chat with the office (top bar) --}}
+    <a class="mw-btn" href="{{ route('admin.my_work.chat') }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Message the office
+    </a>
 
     {{-- Notes for the record --}}
     <section class="mw-panel mw-section" id="notes">

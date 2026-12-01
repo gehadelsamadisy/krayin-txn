@@ -32,7 +32,7 @@
     @else
         <ol class="mw-timeline">
             @foreach ($cards as $card)
-                @include('admin::portal.my-work.partials.card', ['card' => $card, 'unread' => $unread[$card['id']] ?? 0])
+                @include('admin::portal.my-work.partials.card', ['card' => $card])
             @endforeach
         </ol>
     @endif

@@ -236,8 +236,9 @@
                 <div class="tc-body">
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.worker_sms', 'help' => 'A short text with the time, customer, address and a link to the visit in My work. The worker always gets the email too.'])
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.admin_email', 'help' => 'Every active user with the Administrator role ("All" permissions).'])
-                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_admin_email', 'help' => 'A worker\'s message or "Can\'t finish" report from a visit. Answer on the appointment page or Contacts > Workers > Visit messages.'])
-                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_worker_sms', 'help' => 'Your answer, with a link to the visit in My work.'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_admin_email', 'help' => 'A worker\'s message or "Can\'t finish" report. Answer in the sidebar\'s Workers chat.'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_worker_sms', 'help' => 'Your answer, with a link to the worker\'s chat in My work.'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.live_chat', 'help' => 'On the Workers chat page and the worker\'s chat page, new messages appear without reloading. Off: reload by hand.'])
 
                     <div class="tc-grid">
                         @foreach (['automation.visits.photo_max_mb', 'automation.visits.photo_max_count'] as $key)
