@@ -354,8 +354,11 @@ try {
     $adminSchedule = $call('GET', route('admin.contacts.workers.schedule', ['worker' => $workerA->id, 'date' => $day], false));
     $check('Workers Schedules (admin) still the same: timetable, Book / Block time, visit opens the appointment page', $adminSchedule->getStatusCode() === 200 && str_contains($body($adminSchedule), 'ws-calendar') && str_contains($body($adminSchedule), 'Block time')
         && str_contains($body($adminSchedule), route('admin.appointments.show', $visitA, false)), 'HTTP '.$adminSchedule->getStatusCode());
-    // Customize sidebar: each user's own order and hidden items.
-    $menuBefore = config('menu.admin');
+    // Customize sidebar: each user's own order and hidden items. Start from the standard sidebar
+    // (the copy of the live data may hold the admin's own saved sidebar; rolled back at the end).
+    DB::table('txn_user_sidebar')->where('user_id', $admin->id)->delete();
+    $menuBefore = config('menu.admin_standard', config('menu.admin'));
+    config(['menu.admin' => $menuBefore]);
     $sample = [['key' => 'dashboard', 'sort' => 1], ['key' => 'leads', 'sort' => 2], ['key' => 'mail', 'sort' => 3], ['key' => 'mail.inbox', 'sort' => 1], ['key' => 'quotes', 'sort' => 4], ['key' => 'settings', 'sort' => 5], ['key' => 'brand_new', 'sort' => 2.5]];
     $applied = collect(\Webkul\Admin\Support\Portal\UserSidebar::apply($sample, ['order' => ['quotes', 'settings', 'dashboard', 'leads', 'mail'], 'hidden' => ['mail', 'settings']]));
     $sorted = $applied->filter(fn ($i) => ! str_contains($i['key'], '.'))->sortBy('sort')->pluck('key')->values()->all();
@@ -370,6 +373,8 @@ try {
     $call('GET', route('admin.workers_chat.index', [], false));
     $menuNow = collect(config('menu.admin'));
     $check('... applied to the menu on the next page: Workers chat first, Quotes gone', $menuNow->where('key', 'workers_chat')->first()['sort'] === 1 && ! $menuNow->contains('key', 'quotes'));
+    $sbAgain = $body($call('GET', route('admin.sidebar.edit', [], false)));
+    $check('... the hidden item is still on the Customize page (switched off), so it can be shown again', str_contains($sbAgain, 'data-key="quotes"') && str_contains($sbAgain, 'value="quotes"') && ! preg_match('/value="quotes"\s+checked/', $sbAgain));
     $check('... another user\'s sidebar is not touched', \Webkul\Admin\Support\Portal\UserSidebar::prefs($workerUser->id) === ['order' => [], 'hidden' => []]);
     $check('... a hidden page still opens', $call('GET', route('admin.quotes.index', [], false))->getStatusCode() === 200);
     $call('DELETE', route('admin.sidebar.reset', [], false));

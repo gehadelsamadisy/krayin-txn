@@ -23,9 +23,12 @@ class ApplyUserSidebar
         if ($user && ! WorkerPortal::isPortalOnly($user)) {
             $prefs = UserSidebar::prefs((int) $user->id);
 
-            if ($prefs['order'] || $prefs['hidden']) {
-                config(['menu.admin' => UserSidebar::apply((array) config('menu.admin', []), $prefs)]);
-            }
+            // Keep the standard menu: the Customize page lists every item from it (hidden ones
+            // too, so they can be switched back on), and the user's changes always start from it.
+            $standard = (array) config('menu.admin_standard', config('menu.admin', []));
+            config(['menu.admin_standard' => $standard]);
+
+            config(['menu.admin' => ($prefs['order'] || $prefs['hidden']) ? UserSidebar::apply($standard, $prefs) : $standard]);
         }
 
         return $next($request);

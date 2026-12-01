@@ -22,10 +22,13 @@ final class UserSidebar
 {
     public const ALWAYS_SHOWN = ['settings'];
 
-    /** The main items (no sub-items), in the standard order, that this user's role may see. */
+    /**
+     * The main items (no sub-items), in the standard order, that this user's role may see. From the
+     * standard menu (ApplyUserSidebar keeps it), so items the user hid are still listed.
+     */
     public static function items(): array
     {
-        return collect(config('menu.admin', []))
+        return collect(config('menu.admin_standard', config('menu.admin', [])))
             ->filter(fn ($item) => isset($item['key']) && ! str_contains($item['key'], '.'))
             ->filter(fn ($item) => bouncer()->hasPermission($item['key']))
             ->sortBy(fn ($item) => (float) ($item['sort'] ?? 0))
