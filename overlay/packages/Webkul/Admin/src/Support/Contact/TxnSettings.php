@@ -264,6 +264,7 @@ final class TxnSettings
             'sms.templates.final' => ['emails', 'template', 'Text message: final (72h)', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
             'sms.templates.cancelled' => ['emails', 'template', 'Text message: cancellation', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
             'sms.templates.rescheduled' => ['emails', 'template', 'Text message: appointment moved', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
+            'sms.templates.confirmed' => ['emails', 'template', 'Text message: booking confirmed', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
             // Service-specific wording (ServiceTemplates): {category: {kind: ...}}, each text checked like its default.
             'lead_messages.by_service' => ['emails', 'by_service', 'Service-specific emails', ['channel' => 'email']],
             'sms.by_service' => ['emails', 'by_service', 'Service-specific texts', ['channel' => 'sms']],

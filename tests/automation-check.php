@@ -65,6 +65,7 @@ Http::fake(function ($request) use (&$booking, &$linkNo) {
         str_contains($url, '/v2/bookings/') => Http::response(['data' => $booking]),
         str_contains($url, '/v2/bookings') => Http::response(['data' => []]),
         str_contains($url, 'api.twilio.com') => Http::response(['sid' => 'SMcheck'], 201),
+        str_contains($url, 'hooks.zapier.test') => Http::response(['status' => 'success']),
         default => Http::response([], 500),
     };
 });
@@ -263,6 +264,98 @@ try {
     $triage->check($yelpLead3, true);
     $check('"Send automatic replies in the Yelp chat" off -> no Yelp chat attempt, the email still goes', $links($yelpLead3) === 1 && $yelpEvents($yelpLead3)->isEmpty());
     config(['automation.yelp.enabled' => false, 'automation.yelp.reply_enabled' => false, 'automation.yelp.auto_replies' => true]);
+
+    // =====================================================================
+    $section = 'Yelp customers: Yelp chat instead of email (Angi: email)';
+    // =====================================================================
+    $shipped = require base_path('config/automation.php');
+    $check('Shipped default: "Send automatic replies in the Yelp chat" on', ($shipped['yelp']['auto_replies'] ?? null) === true);
+
+    // Yelp messages database = Krayin's own, with a temporary yelp_message
+    // table on that connection only (as in yelp-message-check.php); the reply
+    // Zap is faked (hooks.zapier.test). Nothing leaves this machine.
+    $savedTriage = config('lead_triage');
+    $main = config('database.connections.'.config('database.default'));
+    config([
+        'lead_triage.lead_db.host' => $main['host'], 'lead_triage.lead_db.port' => (string) $main['port'], 'lead_triage.lead_db.database' => $main['database'],
+        'lead_triage.lead_db.username' => '', 'lead_triage.lead_db.password' => '',
+        'lead_triage.msg_db.username' => $main['username'], 'lead_triage.msg_db.password' => $main['password'],
+    ]);
+    config(['database.connections.msg_db' => Webkul\Admin\Support\Contact\YelpMessageStore::connectionConfig()]);
+    DB::purge('msg_db');
+    DB::connection('msg_db')->statement('DROP TEMPORARY TABLE IF EXISTS yelp_message');
+    DB::connection('msg_db')->statement(<<<'SQL'
+        CREATE TEMPORARY TABLE yelp_message (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          source_lead_id VARCHAR(255) NOT NULL,
+          event_id VARCHAR(255) NOT NULL UNIQUE,
+          user_type VARCHAR(32), user_name VARCHAR(255), text TEXT,
+          attachment_url VARCHAR(1024), attachment_text TEXT,
+          sent_at DATETIME, read_at DATETIME NULL,
+          raw_payload JSON NOT NULL,
+          received_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          KEY (source_lead_id)
+        )
+        SQL);
+    $hook = 'https://hooks.zapier.test/hooks/catch/check/autochk';
+    config([
+        'automation.yelp.enabled' => true, 'automation.yelp.auto_replies' => true, 'automation.yelp.reply_enabled' => true,
+        'automation.yelp.reply_hook' => $hook, 'txn.guard_yelp' => true, 'automation.yelp.test_lead_ids' => ['autochk-chat-1'],
+    ]);
+    $chatPosts = fn (string $chat) => Http::recorded()->filter(fn ($pair) => $pair[0]->url() === $hook && ($pair[0]->data()['lead_id'] ?? '') === $chat)->map(fn ($pair) => (string) ($pair[0]->data()['text'] ?? ''))->values();
+
+    $mailsBefore = $mails()->count();
+    $chatLead = $makeYelpLead('Gutter repair', $person, 'autochk-chat-1');
+    $triage->check($chatLead, true);
+    $chatSent = $events('link_sent', $chatLead)->first();
+    $chatUrl = DB::table('calcom_booking_links')->where('lead_id', $chatLead->id)->value('booking_url');
+    $check('Yelp lead -> booking link in the Yelp chat (with the link), NOT emailed',
+        $chatPosts('autochk-chat-1')->count() === 1 && $chatUrl && str_contains($chatPosts('autochk-chat-1')[0], (string) $chatUrl) && $mails()->count() === $mailsBefore,
+        json_encode(['posts' => $chatPosts('autochk-chat-1'), 'mails' => $mails()->count() - $mailsBefore]));
+    $check('... the log says "in the Yelp chat", and the text was tried too (SMS engine)', $chatSent && str_contains($chatSent->summary, 'in the Yelp chat') && str_contains($chatSent->summary, 'SMS') && ! str_contains($chatSent->summary, 'by email'), json_encode($chatSent));
+    $check('... lead moved to Contacted, follow-ups started', $stageCode($chatLead) === 'contacted' && DB::table('txn_follow_ups')->where('lead_id', $chatLead->id)->whereNull('stopped_at')->exists(), (string) $stageCode($chatLead));
+
+    $sched = app(MessageScheduler::class);
+    $chatRow = fn (string $kind) => DB::table('txn_scheduled_messages')->where('lead_id', $chatLead->id)->where('kind', $kind)->where('status', 'pending')->value('id');
+    $mailsBefore = $mails()->count();
+    $reminderId = $chatRow('reminder');
+    $res = $reminderId ? $sched->sendNow((int) $reminderId, 'check') : ['status' => 'no reminder row'];
+    $check('Reminder (Yelp lead) -> in the Yelp chat, not emailed', $res['status'] === 'sent' && $chatPosts('autochk-chat-1')->count() === 2 && $mails()->count() === $mailsBefore
+        && $events('reminder_sent', $chatLead)->contains(fn ($e) => str_contains($e->summary, 'in the Yelp chat')), json_encode($res));
+    $finalId = $chatRow('final');
+    $res = $finalId ? $sched->sendNow((int) $finalId, 'check') : ['status' => 'no final row'];
+    $check('Final message (Yelp lead) -> in the Yelp chat, not emailed', $res['status'] === 'sent' && $chatPosts('autochk-chat-1')->count() === 3 && $mails()->count() === $mailsBefore
+        && $events('final_sent', $chatLead)->contains(fn ($e) => str_contains($e->summary, 'in the Yelp chat')), json_encode($res));
+
+    $visit = (object) ['id' => 0, 'schedule_from' => '2030-01-07 09:00:00', 'location' => '100 Main St, Houston, TX'];
+    app(Webkul\Admin\Support\Automation\EmailEngine::class)->bookingChanged('booked', $visit, $person, Lead::find($chatLead->id), '');
+    $check('Booking confirmation (Yelp lead) -> in the Yelp chat with the date and time, not emailed',
+        $chatPosts('autochk-chat-1')->count() === 4 && str_contains($chatPosts('autochk-chat-1')[3], 'Jan 7') && str_contains($chatPosts('autochk-chat-1')[3], '9:00 AM') && $mails()->count() === $mailsBefore,
+        $chatPosts('autochk-chat-1')->implode(' | '));
+    $notice = app(Webkul\Admin\Support\Contact\AppointmentNotifier::class)->notify('rescheduled', $visit, $person, Lead::find($chatLead->id), false);
+    $check('Visit moved (Yelp lead) -> in the Yelp chat, not emailed', $chatPosts('autochk-chat-1')->count() === 5 && in_array('in the Yelp chat', $notice, true) && $mails()->count() === $mailsBefore, implode(' | ', $notice));
+
+    $mailsBefore = $mails()->count();
+    $blockedLead = $makeYelpLead('Gutter repair', $person, 'autochk-chat-2'); // not an allowed test chat
+    $triage->check($blockedLead, true);
+    $check('Chat message can\'t go (Yelp reply guard) -> emailed instead, and the log says so',
+        $mails()->count() === $mailsBefore + 1 && $events('link_sent', $blockedLead)->contains(fn ($e) => str_contains($e->summary, 'Yelp chat: blocked, so by email')),
+        $events('link_sent', $blockedLead)->pluck('summary')->implode(' | '));
+
+    $mailsBefore = $mails()->count();
+    $angiLead = $makeLead('Gutter repair', $person);
+    $triage->check($angiLead, true);
+    $check('Angi (non-Yelp) lead -> emailed, nothing in any Yelp chat', $mails()->count() === $mailsBefore + 1
+        && Http::recorded()->filter(fn ($pair) => $pair[0]->url() === $hook)->count() === 5, (string) ($mails()->count() - $mailsBefore));
+
+    config(['automation.yelp.auto_replies' => false]);
+    $mailsBefore = $mails()->count();
+    $offLead = $makeYelpLead('Gutter repair', $person, 'autochk-chat-1b');
+    config(['automation.yelp.test_lead_ids' => ['autochk-chat-1', 'autochk-chat-1b']]);
+    $triage->check($offLead, true);
+    $check('Switch off -> Yelp lead emailed, nothing in the chat', $mails()->count() === $mailsBefore + 1 && $chatPosts('autochk-chat-1b')->isEmpty());
+
+    config(['lead_triage' => $savedTriage, 'automation.yelp.enabled' => false, 'automation.yelp.reply_enabled' => false, 'automation.yelp.auto_replies' => true, 'automation.yelp.test_lead_ids' => []]);
 
     // =====================================================================
     $section = 'Staff notifications';

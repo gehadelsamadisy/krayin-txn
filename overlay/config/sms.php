@@ -32,6 +32,9 @@ return [
         'cancelled' => "Hi {first_name}, your appointment on {appointment_date} at {appointment_time} has been canceled. If you'd like to reschedule your free, no-obligation estimate, just reply here and we'll find a time that works. - {signature}",
         // When a booked visit is moved (BookingEmail::appointmentChange).
         'rescheduled' => 'Hi {first_name}, your appointment with {company} has been moved to {appointment_date} at {appointment_time} at {property_address}. If anything changes, just reply here.',
+        // Booking confirmation in the Yelp chat (Yelp leads while "Send automatic
+        // replies in the Yelp chat" is on; others get the confirmation email).
+        'confirmed' => 'Hi {first_name}, your free estimate with {company} is booked for {appointment_date} at {appointment_time} at {property_address}. If anything changes, just reply here.',
     ],
 
     // Service-specific texts (Support\Contact\ServiceTemplates), changed on

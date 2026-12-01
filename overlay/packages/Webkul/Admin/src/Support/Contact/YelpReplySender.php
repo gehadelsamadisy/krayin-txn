@@ -105,6 +105,22 @@ final class YelpReplySender
         return ['status' => 'sent', 'message' => 'Sent to Zapier. It shows as "Seen in Yelp" once Yelp has it (a few minutes).', 'id' => $id];
     }
 
+    /**
+     * An automatic message in the chat (booking link, follow-ups, booking
+     * confirmation, visit moved/cancelled), sent as "Automation". Never
+     * throws. Callers email instead when the status is not "sent".
+     */
+    public function sendAutomatic(string $sourceLeadId, string $text): array
+    {
+        try {
+            return $this->send($sourceLeadId, $text, (object) ['id' => null, 'name' => 'Automation']);
+        } catch (Throwable $exception) {
+            \Illuminate\Support\Facades\Log::error('Automatic message in the Yelp chat failed.', ['source_lead_id' => $sourceLeadId, 'error' => $exception->getMessage()]);
+
+            return ['status' => 'failed', 'message' => $exception->getMessage()];
+        }
+    }
+
     /** Whether a chat may get a reply now: guard off, or an allowed test chat. */
     public static function allowed(string $sourceLeadId): bool
     {

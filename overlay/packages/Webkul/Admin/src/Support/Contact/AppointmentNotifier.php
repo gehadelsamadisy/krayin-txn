@@ -12,10 +12,12 @@ use Webkul\Contact\Models\Person;
  * (AppointmentService). Always sent, on every channel the customer has; the
  * safety guards (Settings > TXN Settings > Safety) still apply to each:
  *
+ *   Yelp   Yelp leads while "Send automatic replies in the Yelp chat" is
+ *          on (reply Zap): instead of the email.
  *   Email  Only for Krayin-only bookings: for a Cal.com booking, Cal.com
- *          emails the customer itself, so a second email is not sent.
+ *          emails the customer itself, so a second email is not sent. Not
+ *          when it went in the Yelp chat; yes when the chat message failed.
  *   SMS    When the contact has a usable phone number.
- *   Yelp   When the lead came from Yelp (reply Zap).
  *
  * Wording: the "rescheduled" / "cancelled" templates for the lead's service
  * (Settings > TXN Settings > Emails), through BookingEmail::appointmentChange.
@@ -41,8 +43,25 @@ final class AppointmentNotifier
         ]);
         $channels = [];
 
+        // Yelp chat (Yelp lead, "Send automatic replies in the Yelp chat" on):
+        // instead of the email; the email goes only if this didn't.
+        $inChat = false;
+        $yelpId = Automation::yelpChatFor($lead);
+
+        if ($yelpId) {
+            try {
+                $result = $this->yelp->send($yelpId, $message['sms'], auth()->guard('user')->user());
+                $inChat = ($result['status'] ?? '') === 'sent';
+                $channels[] = $inChat ? 'in the Yelp chat' : 'Yelp: '.($result['message'] ?? 'not sent');
+            } catch (Throwable $exception) {
+                $channels[] = 'Yelp failed: '.$exception->getMessage();
+            }
+        }
+
         // Email
-        if ($calcomEmailed) {
+        if ($inChat) {
+            // Sent in the Yelp chat instead.
+        } elseif ($calcomEmailed) {
             $channels[] = 'Cal.com emailed the customer';
         } else {
             $to = BookingLinkGuard::personEmails($person)[0] ?? null;
@@ -72,19 +91,6 @@ final class AppointmentNotifier
             };
         } catch (Throwable $exception) {
             $channels[] = 'SMS failed: '.$exception->getMessage();
-        }
-
-        // Yelp chat: only while "Send automatic replies in the Yelp chat" is on
-        // (off: the email above already reaches their Yelp inbox).
-        $yelpId = $lead && Automation::rule('yelp.auto_replies') ? YelpMessageStore::sourceLeadId($lead) : null;
-
-        if ($yelpId) {
-            try {
-                $result = $this->yelp->send($yelpId, $message['sms'], auth()->guard('user')->user());
-                $channels[] = ($result['status'] ?? '') === 'sent' ? 'in the Yelp chat' : 'Yelp: '.($result['message'] ?? 'not sent');
-            } catch (Throwable $exception) {
-                $channels[] = 'Yelp failed: '.$exception->getMessage();
-            }
         }
 
         $verb = $kind === 'cancelled' ? 'cancelled' : 'moved to '.$when;

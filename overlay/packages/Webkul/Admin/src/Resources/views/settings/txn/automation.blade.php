@@ -217,7 +217,7 @@
                         </div>
                     </div>
 
-                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.yelp.auto_replies', 'switchLabel' => 'Send automatic replies in the Yelp chat', 'help' => 'The booking link, the AI\'s answers and the notice when a visit is moved or cancelled. Off: they go by email only (a Yelp customer\'s email is Yelp\'s relay, so it still shows in their Yelp inbox). Messages you type in Krayin\'s Yelp chat are always sent.'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.yelp.auto_replies', 'switchLabel' => 'Send automatic replies in the Yelp chat', 'help' => 'On: Yelp customers get the booking link, reminders, booking confirmation, the AI\'s answers and the moved/cancelled notice in their Yelp chat instead of by email (by email only if the chat message can\'t be sent). Angi customers always get email; texts go to both. Off: Yelp customers get email (Yelp\'s relay, so it shows in their Yelp inbox). Messages you type in Krayin\'s Yelp chat are always sent.'])
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.yelp.live_updates', 'switchLabel' => 'Show new messages live on Leads > Yelp messages (the page updates the moment a message arrives)'])
 
                     <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])

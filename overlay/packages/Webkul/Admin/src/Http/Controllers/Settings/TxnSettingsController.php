@@ -520,7 +520,7 @@ class TxnSettingsController extends Controller
             $values['sms.templates.booking_link'] = (string) $request->input('sms_booking_link', '');
         }
 
-        foreach (['sms_reminder' => 'reminder', 'sms_final' => 'final', 'sms_cancelled' => 'cancelled', 'sms_rescheduled' => 'rescheduled'] as $input => $template) {
+        foreach (['sms_reminder' => 'reminder', 'sms_final' => 'final', 'sms_cancelled' => 'cancelled', 'sms_rescheduled' => 'rescheduled', 'sms_confirmed' => 'confirmed'] as $input => $template) {
             if ($request->has($input)) {
                 $values["sms.templates.{$template}"] = (string) $request->input($input, '');
             }

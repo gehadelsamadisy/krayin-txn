@@ -51,6 +51,17 @@ final class Automation
         return self::on(strtok($key, '.')) && (bool) config("automation.{$key}", false);
     }
 
+    /**
+     * The customer's Yelp chat id when this lead's automatic messages go in
+     * the Yelp chat INSTEAD of email: "Send automatic replies in the Yelp
+     * chat" is on and the lead came from Yelp. Null = email, as for Angi
+     * leads. (Texts are separate: the SMS engine, for every lead.)
+     */
+    public static function yelpChatFor($lead): ?string
+    {
+        return $lead && self::rule('yelp.auto_replies') ? \Webkul\Admin\Support\Contact\YelpMessageStore::sourceLeadId($lead) : null;
+    }
+
     /** The Cal.com webhook has its own switch (bookings in are not a message out). */
     public static function webhookOn(): bool
     {

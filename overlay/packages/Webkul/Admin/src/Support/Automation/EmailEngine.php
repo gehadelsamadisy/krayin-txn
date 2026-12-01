@@ -123,23 +123,42 @@ final class EmailEngine
         $when = $start->format('l, M j \a\t g:i A');
         $name = PipelineEvents::name($person);
         $to = \Webkul\Admin\Support\Contact\BookingLinkGuard::personEmails($person)[0] ?? null;
+        $visit = ['starts_at' => $start, 'property_address' => (string) ($activity->location ?? '')];
 
-        if (! $to) {
+        // Yelp lead ("Send automatic replies in the Yelp chat" on): in the
+        // Yelp chat instead of email (text "Booking confirmed"); by email if
+        // the chat message didn't go out.
+        $chat = Automation::yelpChatFor($lead);
+        $chatStatus = null;
+
+        if ($chat) {
+            try {
+                $text = $mail->appointmentChange('confirmed', $person, $lead, $visit)['sms'];
+                $chatStatus = (string) (app(\Webkul\Admin\Support\Contact\YelpReplySender::class)->sendAutomatic($chat, $text)['status'] ?? 'failed');
+            } catch (\Throwable $exception) {
+                $chatStatus = 'failed';
+            }
+        }
+
+        $prefix = $chatStatus && $chatStatus !== 'sent' ? "Yelp chat: {$chatStatus}, so " : '';
+
+        if ($chatStatus === 'sent') {
+            $result = 'in the Yelp chat';
+        } elseif (! $to) {
             $result = 'no email address';
         } elseif (config('txn.guard_email', true) && ! in_array(strtolower($to), array_map('strtolower', (array) config('mail_guard.allowed_recipients', [])), true)) {
             $result = 'email blocked by the guard';
         } else {
             try {
-                $message = $mail->appointmentChange('confirmed', $person, $lead, [
-                    'starts_at' => $start,
-                    'property_address' => (string) ($activity->location ?? ''),
-                ]);
+                $message = $mail->appointmentChange('confirmed', $person, $lead, $visit);
                 $mail->send('confirmed', $to, $message['data'], $person, $lead);
                 $result = "by email ({$to})";
             } catch (\Throwable $exception) {
                 $result = 'email failed: '.$exception->getMessage();
             }
         }
+
+        $result = $prefix.$result;
 
         PipelineEvents::record('confirmation_sent', "Booking confirmation for {$name} ({$when}): {$result}", ['appointment' => $when, 'result' => $result, 'activity_id' => $activity->id], $lead, $person);
     }

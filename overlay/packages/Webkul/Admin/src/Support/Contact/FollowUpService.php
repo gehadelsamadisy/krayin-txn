@@ -241,9 +241,18 @@ final class FollowUpService
         }
 
         $lead = $leads->first();
-        $this->email->send('reminder', $row->email, $this->email->data($person, $lead, $timezone, $slots, $slots ? $url : null, 'reminder'), $person, $lead);
+
+        // Yelp lead (chat switch on): in the Yelp chat instead of email, when
+        // there is a link to book from; by email if the chat message failed.
+        $chat = $slots ? $this->inYelpChat($lead, $this->email->smsText($person, $lead, $url, 'reminder')) : null;
+        $where = $this->where($chat, $row->email);
+
+        if ($chat !== 'sent') {
+            $this->email->send('reminder', $row->email, $this->email->data($person, $lead, $timezone, $slots, $slots ? $url : null, 'reminder'), $person, $lead);
+        }
+
         DB::table('txn_follow_ups')->where('id', $row->id)->update(['reminder_sent_at' => now(), 'updated_at' => now()]);
-        $this->note($person, $leads, 'Follow-up 1 (24h) emailed', "Sent to {$row->email}: {$how}.".($slots ? "\n{$url}" : ''));
+        $this->note($person, $leads, $chat === 'sent' ? 'Follow-up 1 (24h) sent in the Yelp chat' : 'Follow-up 1 (24h) emailed', "Sent {$where}: {$how}.".($slots ? "\n{$url}" : ''));
 
         // Reminder text (SMS engine): only with a link to book from.
         $sms = $this->allow['sms_reminder'] && $slots
@@ -257,14 +266,15 @@ final class FollowUpService
             default => '',
         };
 
-        PipelineEvents::record('reminder_sent', 'Sent the reminder to '.PipelineEvents::name($person)." by email ({$row->email}){$smsText}: {$how}", [
-            'email' => $row->email,
+        PipelineEvents::record('reminder_sent', 'Sent the reminder to '.PipelineEvents::name($person)." {$where}{$smsText}: {$how}", [
+            'email' => $chat === 'sent' ? null : $row->email,
+            'yelp_chat' => $chat,
             'times' => $slots,
             'url' => $slots ? $url : null,
             'sms' => $sms ? array_intersect_key($sms, array_flip(['status', 'to', 'error'])) : null,
         ], $lead, $person);
 
-        return $this->line($row, $person, $leads, 'reminder', "emailed {$row->email} ({$how})".$smsText);
+        return $this->line($row, $person, $leads, 'reminder', "sent {$where} ({$how})".$smsText);
     }
 
     /** @return array{0: string, 1: array, 2: string} [url, slots, description] */
@@ -306,9 +316,16 @@ final class FollowUpService
             return $this->line($row, $person, $leads, 'final', "would email {$row->email}");
         }
 
-        $this->email->send('final', $row->email, $this->email->data($person, $leads->first(), config('slot_finder.timezone'), [], null, 'final'), $person, $leads->first());
+        // Yelp lead (chat switch on): in the Yelp chat instead of email; by email if that failed.
+        $chat = $this->inYelpChat($leads->first(), $this->email->smsText($person, $leads->first(), '', 'final'));
+        $where = $this->where($chat, $row->email);
+
+        if ($chat !== 'sent') {
+            $this->email->send('final', $row->email, $this->email->data($person, $leads->first(), config('slot_finder.timezone'), [], null, 'final'), $person, $leads->first());
+        }
+
         DB::table('txn_follow_ups')->where('id', $row->id)->update(['final_sent_at' => now(), 'updated_at' => now()]);
-        $this->note($person, $leads, 'Final follow-up (72h) emailed', "Sent to {$row->email}.");
+        $this->note($person, $leads, $chat === 'sent' ? 'Final follow-up (72h) sent in the Yelp chat' : 'Final follow-up (72h) emailed', "Sent {$where}.");
 
         // Final text (SMS engine; requirements A8: same channels as the first message).
         $sms = $this->allow['sms_final'] ? $this->sms->send($person, $this->email->smsText($person, $leads->first(), '', 'final'), $leads->first()) : null;
@@ -320,12 +337,35 @@ final class FollowUpService
             default => '',
         };
 
-        PipelineEvents::record('final_sent', 'Sent the final email to '.PipelineEvents::name($person)." by email ({$row->email}){$smsText}", [
-            'email' => $row->email,
+        PipelineEvents::record('final_sent', 'Sent the final message to '.PipelineEvents::name($person)." {$where}{$smsText}", [
+            'email' => $chat === 'sent' ? null : $row->email,
+            'yelp_chat' => $chat,
             'sms' => $sms ? array_intersect_key($sms, array_flip(['status', 'to', 'error'])) : null,
         ], $leads->first(), $person);
 
-        return $this->line($row, $person, $leads, 'final', "emailed {$row->email}".$smsText);
+        return $this->line($row, $person, $leads, 'final', "sent {$where}".$smsText);
+    }
+
+    /**
+     * A follow-up in the customer's Yelp chat instead of email (Yelp lead,
+     * "Send automatic replies in the Yelp chat" on). The chat message's
+     * status, or null when this lead's follow-ups go by email.
+     */
+    private function inYelpChat($lead, string $text): ?string
+    {
+        $chat = \Webkul\Admin\Support\Automation\Automation::yelpChatFor($lead);
+
+        return $chat ? (string) (app(YelpReplySender::class)->sendAutomatic($chat, $text)['status'] ?? 'failed') : null;
+    }
+
+    /** "in the Yelp chat" / "by email (a@b.c)" / "by email (a@b.c; Yelp chat: blocked)" */
+    private function where(?string $chat, string $email): string
+    {
+        return match ($chat) {
+            'sent' => 'in the Yelp chat',
+            null => "by email ({$email})",
+            default => "by email ({$email}; Yelp chat: {$chat})",
+        };
     }
 
     private function lost(object $row, Person $person, $leads, bool $dryRun): array

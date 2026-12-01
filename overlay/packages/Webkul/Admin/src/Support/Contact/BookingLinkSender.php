@@ -124,6 +124,45 @@ final class BookingLinkSender
     }
 
     /**
+     * The booking link went out in the customer's Yelp chat (instead of
+     * email): text it too when $withSms, move the lead to Contacted and start
+     * the follow-ups (they go in the Yelp chat as well: FollowUpService).
+     * $to is the contact's address, kept for an email fallback later.
+     */
+    private function deliveredInYelpChat(Person $person, $lead, string $to, string $url, bool $withSms, array $times): array
+    {
+        $channels = ['in the Yelp chat'];
+
+        if ($withSms) {
+            $sms = $this->sms->send($person, $this->email->smsText($person, $lead, $url), $lead);
+            $channels[] = match ($sms['status'] ?? 'failed') {
+                'sent' => 'by SMS ('.($sms['to'] ?? '').')',
+                'blocked' => 'SMS blocked by the guard',
+                'skipped' => 'no SMS (no usable phone number)',
+                default => 'SMS failed',
+            };
+        }
+
+        try {
+            $this->stages->linkSent($person, $lead);
+        } catch (Throwable $exception) {
+            Log::error('Booking link sent, but the lead could not be moved to Contacted.', ['person_id' => $person->id, 'error' => $exception->getMessage()]);
+        }
+
+        try {
+            $this->followUps->start($person, $lead, $to, $url);
+        } catch (Throwable $exception) {
+            Log::error('Booking link sent, but its follow-ups could not be scheduled.', ['person_id' => $person->id, 'error' => $exception->getMessage()]);
+        }
+
+        PipelineEvents::record('link_sent', 'Sent the booking link to '.PipelineEvents::name($person).': '.implode(', ', $channels), [
+            'url' => $url, 'channel' => 'yelp', 'channels' => $channels, 'times' => $times,
+        ], $lead, $person);
+
+        return ['status' => 'sent', 'reason' => 'booking link sent in the Yelp chat', 'url' => $url];
+    }
+
+    /**
      * Times for a contact and a booking link with them (for a customer who
      * wrote before being offered any: Support\Ai\ReplyBookingEngine). Times in
      * date order. Nothing is sent here.
@@ -189,7 +228,7 @@ final class BookingLinkSender
      * @return array{email: string, email_error: ?string, sms: array, url: string}
      *               email: sent | blocked | failed
      */
-    public function deliver(Person $person, $lead, string $to, string $url, array $emailData, bool $withSms): array
+    public function deliver(Person $person, $lead, string $to, string $url, array $emailData, bool $withSms, ?string $note = null): array
     {
         $result = ['email' => 'sent', 'email_error' => null, 'sms' => ['status' => 'off'], 'url' => $url];
 
@@ -239,6 +278,7 @@ final class BookingLinkSender
                 default => null,
             },
         ])->filter()->implode(', ');
+        $channels = $note ? "{$note} {$channels}" : $channels;
 
         PipelineEvents::record(
             $result['email'] === 'sent' ? 'link_sent' : ($result['email'] === 'blocked' ? 'automation_blocked' : 'automation_failed'),
@@ -341,13 +381,27 @@ final class BookingLinkSender
                 return $this->deliverWithoutEmail($person, $lead, $url, $withSms, $withYelp);
             }
 
-            $data = $this->email->data($person, $lead, $timezone, array_keys($slotWorkers), $url);
-            $result = $this->deliver($person, $lead, $to, $url, $data, $withSms);
+            // Yelp lead with "Send automatic replies in the Yelp chat" on: the
+            // link goes in the Yelp chat INSTEAD of email (text too, as for
+            // every lead). By email only when the chat message didn't go out.
+            $fallback = null;
 
-            // Auto reply in the Yelp chat (Yelp leads): the customer sees the times right where they wrote.
-            if ($withYelp) {
-                $this->sendInYelpChat($person, $lead, $url);
+            if ($withYelp && YelpMessageStore::sourceLeadId($lead)) {
+                $status = $this->sendInYelpChat($person, $lead, $url);
+
+                if ($status === 'sent') {
+                    if (BookingLinkGuard::singleTestAttempt()) {
+                        Cache::add('calcom.test-email.sent', $person->id, now()->addYears(10));
+                    }
+
+                    return $this->deliveredInYelpChat($person, $lead, $to, $url, $withSms, array_keys($slotWorkers));
+                }
+
+                $fallback = "Yelp chat: {$status}, so";
             }
+
+            $data = $this->email->data($person, $lead, $timezone, array_keys($slotWorkers), $url);
+            $result = $this->deliver($person, $lead, $to, $url, $data, $withSms, $fallback);
 
             if ($result['email'] !== 'sent') {
                 return ['status' => $result['email'] === 'blocked' ? 'blocked' : 'failed', 'reason' => 'the link was created but '.$result['email_error'], 'url' => $url];

@@ -64,14 +64,16 @@ return [
         'reply_hook' => env('YELP_REPLY_HOOK'),
         'test_lead_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('YELP_TEST_LEAD_IDS', ''))))),
 
-        // Automatic messages in the customer's Yelp chat: the booking link
-        // (Email engine), the AI's answers to replies, and the notice when
-        // staff move or cancel a visit. Off by default: they go by email
-        // instead (a Yelp lead's address is Yelp's relay, so the email shows
-        // up in their Yelp inbox anyway). Replies typed in Krayin's Yelp chat
-        // are never affected (they follow reply_enabled only). When on: needs
-        // Yelp replies on, and the Yelp reply guard still applies.
-        'auto_replies' => false,
+        // Automatic messages to Yelp customers go in their Yelp chat INSTEAD
+        // of email: the booking link, the reminder and final follow-ups, the
+        // booking confirmation, the AI's answers, and the notice when staff
+        // move or cancel a visit. A message the chat can't take (Yelp replies
+        // off, no Zap address, Yelp reply guard, Zapier error) goes by email.
+        // Angi customers always get email; texts (SMS engine) go to both.
+        // Off: Yelp customers get email too (Yelp's relay address, so it
+        // shows in their Yelp inbox). Replies typed in Krayin's Yelp chat are
+        // never affected (they follow reply_enabled only).
+        'auto_replies' => true,
 
         // Leads > Yelp messages shows new messages the moment they arrive: the
         // page keeps one connection open (server-sent events) and Krayin sends

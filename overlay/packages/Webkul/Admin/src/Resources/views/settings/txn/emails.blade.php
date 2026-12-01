@@ -104,6 +104,7 @@
                                 ['sms.templates.final', 'sms_final', 'with the final email, when the SMS engine\'s final text is on'],
                                 ['sms.templates.cancelled', 'sms_cancelled', 'when a visit is canceled, if the SMS engine\'s cancellation text is on'],
                                 ['sms.templates.rescheduled', 'sms_rescheduled', 'when a visit is moved to a new time'],
+                                ['sms.templates.confirmed', 'sms_confirmed', 'in the Yelp chat when a Yelp customer\'s visit is booked, if automatic replies in the Yelp chat are on'],
                             ];
                         @endphp
                         @foreach ($moreTexts as [$textKey, $textName, $textHelp])
