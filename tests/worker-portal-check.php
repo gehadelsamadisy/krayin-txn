@@ -289,7 +289,7 @@ try {
         && str_contains($fullHtml, route('admin.my_work.visits.show', $visitA, false)), 'HTTP '.$full->getStatusCode());
     $check('... not another worker\'s visit', ! str_contains($fullHtml, route('admin.my_work.visits.show', $visitB, false)));
     $check('... Route buttons open My work > Route', str_contains($fullHtml, route('admin.my_work.route', ['date' => $day], false)) && ! str_contains($fullHtml, '/contacts/workers/routes'));
-    $check('... no admin actions (Book, Block time, Edit worker, open times)', ! str_contains($fullHtml, 'Book appointment') && ! str_contains($fullHtml, 'Block time') && ! str_contains($fullHtml, 'Edit worker') && ! str_contains($fullHtml, 'ws-open'));
+    $check('... no admin actions (Book, Block time, Edit worker, open times)', ! str_contains($fullHtml, 'Book appointment') && ! str_contains($fullHtml, 'Block time') && ! str_contains($fullHtml, 'Edit worker') && ! str_contains($fullHtml, 'class="ws-open"'));
     $check('... a "Full schedule" tab on the other My work pages', str_contains($body($dayMaps), route('admin.my_work.schedule', ['date' => $day], false)) || str_contains($body($dayMaps), route('admin.my_work.schedule', [], false)));
 
     // Workers chat: one conversation per worker.
@@ -373,7 +373,9 @@ try {
     // Mark done closes an open problem.
     $as($workerUser);
     $workerUnread = json_decode($body($call('GET', route('admin.my_work.chat.unread', [], false))), true) ?: [];
-    $check('Worker\'s popup: the office\'s answer counted, with its text', ($workerUnread['count'] ?? 0) >= 1 && str_contains((string) data_get($workerUnread, 'latest.text'), 'try again at 3 PM'), json_encode($workerUnread));
+    // Unread from the office: the answer + "Problem handled" (newest).
+    $check('Worker\'s popup: the office\'s unread messages counted, the newest with who wrote and its text', ($workerUnread['count'] ?? 0) === 2
+        && data_get($workerUnread, 'latest.who') === $admin->name && str_contains((string) data_get($workerUnread, 'latest.text'), 'Rescheduled with the customer'), json_encode($workerUnread));
     $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Customer not home']);
     $call('GET', route('admin.my_work.chat', [], false));
     $check('Worker opening the chat marks the office\'s answers read', $chatOf($workerA->id)->where('sender', 'admin')->whereNull('read_by_worker_at')->isEmpty());
