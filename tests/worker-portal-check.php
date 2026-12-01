@@ -180,7 +180,7 @@ try {
 
     $dayPage = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('Day page opens', $dayPage->getStatusCode() === 200 && str_contains($body($dayPage), 'My work'), 'HTTP '.$dayPage->getStatusCode());
-    $check('... shows the own visit with phone, Maps link and notes', str_contains($body($dayPage), 'Portal Customer One') && str_contains($body($dayPage), 'tel:7135550111') && str_contains($body($dayPage), 'google.com/maps/dir/?api=1&amp;destination=') && str_contains($body($dayPage), 'Gate code: 1234'));
+    $check('... shows the own visit with phone, Maps link and notes', str_contains($body($dayPage), 'Portal Customer One') && str_contains($body($dayPage), 'tel:7135550111') && str_contains($body($dayPage), 'google.com/maps/search/?api=1&amp;query=') && str_contains($body($dayPage), 'Gate code: 1234'));
     $check('... not the other worker\'s customer', ! str_contains($body($dayPage), '555-0222') && ! str_contains($body($dayPage), 'Portal Customer Two'));
     $check('... the cancelled visit shows as Cancelled', str_contains($body($dayPage), 'Cancelled'));
 
@@ -271,8 +271,8 @@ try {
         && str_contains($body($page), 'class="mw-bar"') && str_contains($body($page), 'mw-bar-chat') && str_contains($body($page), "Can't finish")
         && str_contains($body($page), 'Add photos') && str_contains($body($page), 'Message the office') && ! str_contains($body($page), 'id="chat-body"'), 'HTTP '.$page->getStatusCode());
     $check('... Open in Maps goes to the visit\'s coordinates: Android chooser, Apple Maps, Google Maps, Waze', str_contains($body($page), 'geo:29.750000,-95.360000')
-        && str_contains($body($page), 'maps.apple.com/?daddr=29.750000,-95.360000') && str_contains($body($page), 'destination=29.750000,-95.360000') && str_contains($body($page), 'waze.com/ul?ll=29.750000,-95.360000'));
-    $check('A visit without coordinates -> Maps by its address', str_contains((string) json_encode(\Webkul\Admin\Support\Contact\MapsLink::for(null, null, '2 Portal Ave, Houston, TX 77002')), 'destination=2%20Portal%20Ave'));
+        && str_contains($body($page), 'maps.apple.com/?ll=29.750000,-95.360000') && str_contains($body($page), 'maps/search/?api=1&amp;query=29.750000,-95.360000') && str_contains($body($page), 'waze.com/ul?ll=29.750000,-95.360000'));
+    $check('A visit without coordinates -> Maps by its address', str_contains((string) json_encode(\Webkul\Admin\Support\Contact\MapsLink::for(null, null, '2 Portal Ave, Houston, TX 77002')), 'query=2%20Portal%20Ave'));
     $dayMaps = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('Day list: Maps button with the coordinates', str_contains($body($dayMaps), 'geo:29.750000,-95.360000'));
 

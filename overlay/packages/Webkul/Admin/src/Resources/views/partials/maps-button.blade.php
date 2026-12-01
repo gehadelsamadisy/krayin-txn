@@ -4,7 +4,7 @@
 @if (! empty($maps))
     <a href="{{ $maps['google'] }}" target="_blank" rel="noopener" class="{{ $class ?? 'txn-maps-btn' }}"
         data-maps-geo="{{ $maps['geo'] }}" data-maps-apple="{{ $maps['apple'] }}" data-maps-waze="{{ $maps['waze'] }}"
-        title="{{ $maps['exact'] ? 'Directions to the exact point' : 'Directions by address (no exact point saved)' }}">
+        title="{{ $maps['exact'] ? 'Show the exact point on the map' : 'Show on the map by address (no exact point saved)' }}">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
         <span>{{ $text ?? 'Open in Maps' }}</span>
     </a>

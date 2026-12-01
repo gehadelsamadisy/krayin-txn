@@ -11,7 +11,7 @@ namespace Webkul\Admin\Support\Contact;
  *   google  iPhone menu + computers: Google Maps (app if installed, else the web)
  *   waze    iPhone menu: Waze (app if installed, else the web)
  *
- * All of them start directions to the place.
+ * All of them only show the place as a pin; navigation is started by hand.
  */
 final class MapsLink
 {
@@ -26,9 +26,9 @@ final class MapsLink
 
             return [
                 'geo' => "geo:{$point}?q={$point}".($label !== '' ? '('.rawurlencode($label).')' : ''),
-                'apple' => "https://maps.apple.com/?daddr={$point}".($label !== '' ? '&q='.rawurlencode($label) : ''),
-                'google' => "https://www.google.com/maps/dir/?api=1&destination={$point}",
-                'waze' => "https://waze.com/ul?ll={$point}&navigate=yes",
+                'apple' => "https://maps.apple.com/?ll={$point}&q=".rawurlencode($label !== '' ? $label : $point),
+                'google' => "https://www.google.com/maps/search/?api=1&query={$point}",
+                'waze' => "https://waze.com/ul?ll={$point}",
                 'exact' => true,
             ];
         }
@@ -41,9 +41,9 @@ final class MapsLink
 
         return [
             'geo' => "geo:0,0?q={$query}",
-            'apple' => "https://maps.apple.com/?daddr={$query}",
-            'google' => "https://www.google.com/maps/dir/?api=1&destination={$query}",
-            'waze' => "https://waze.com/ul?q={$query}&navigate=yes",
+            'apple' => "https://maps.apple.com/?q={$query}",
+            'google' => "https://www.google.com/maps/search/?api=1&query={$query}",
+            'waze' => "https://waze.com/ul?q={$query}",
             'exact' => false,
         ];
     }
