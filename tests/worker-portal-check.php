@@ -180,7 +180,7 @@ try {
 
     $dayPage = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('Day page opens', $dayPage->getStatusCode() === 200 && str_contains($body($dayPage), 'My work'), 'HTTP '.$dayPage->getStatusCode());
-    $check('... shows the own visit with phone, Maps link and notes', str_contains($body($dayPage), 'Portal Customer One') && str_contains($body($dayPage), 'tel:7135550111') && str_contains($body($dayPage), 'google.com/maps/search/?api=1&amp;query=') && str_contains($body($dayPage), 'Gate code: 1234'));
+    $check('... shows the own visit with phone and Maps link', str_contains($body($dayPage), 'Portal Customer One') && str_contains($body($dayPage), 'tel:7135550111') && str_contains($body($dayPage), 'google.com/maps/search/?api=1&amp;query='));
     $check('... not the other worker\'s customer', ! str_contains($body($dayPage), '555-0222') && ! str_contains($body($dayPage), 'Portal Customer Two'));
     $check('... the cancelled visit shows as Cancelled', str_contains($body($dayPage), 'Cancelled'));
 
@@ -191,7 +191,7 @@ try {
     $check('Route page opens with the stop', $routePage->getStatusCode() === 200 && str_contains($body($routePage), 'Portal Customer One') && str_contains($body($routePage), 'mw-map'), 'HTTP '.$routePage->getStatusCode());
 
     $own = $call('GET', route('admin.my_work.visits.show', $visitA, false));
-    $check('Own visit details open', $own->getStatusCode() === 200 && str_contains($body($own), '(713) 555-0111') && str_contains($body($own), 'Mark done'), 'HTTP '.$own->getStatusCode());
+    $check('Own visit details open, with the booking answers (gate code)', $own->getStatusCode() === 200 && str_contains($body($own), '(713) 555-0111') && str_contains($body($own), 'Mark done') && str_contains($body($own), 'Gate code: 1234'), 'HTTP '.$own->getStatusCode());
 
     $other = $call('GET', route('admin.my_work.visits.show', $visitB, false));
     $check('Another worker\'s visit -> 403', $isError($other, 403) && ! str_contains($body($other), '555-0222'), 'HTTP '.$other->getStatusCode());
@@ -272,6 +272,12 @@ try {
         && str_contains($body($page), 'Add photos') && str_contains($body($page), 'Message the office') && ! str_contains($body($page), 'id="chat-body"'), 'HTTP '.$page->getStatusCode());
     $check('... Open in Maps goes to the visit\'s coordinates: Android chooser, Apple Maps, Google Maps, Waze', str_contains($body($page), 'geo:29.750000,-95.360000')
         && str_contains($body($page), 'maps.apple.com/?ll=29.750000,-95.360000') && str_contains($body($page), 'maps/search/?api=1&amp;query=29.750000,-95.360000') && str_contains($body($page), 'waze.com/ul?ll=29.750000,-95.360000'));
+    $imported = "Lead source: YELP\nSource lead ID: abc123\nCSV record ID: 114\nService requested: Gutter cleaning\nEmail is proxied: yes\nReceived at: 2026-11-30\nAddress: 1 Main St\nCity: Houston\nState/province: TX\nPostal code: 77002\n\nOriginal lead message:\nTwo-story house, gutters overflow at the back.";
+    $check('Worker sees only what the customer wrote, not the import\'s bookkeeping lines', \Webkul\Admin\Support\Portal\WorkerPortal::customerMessage($imported) === 'Two-story house, gutters overflow at the back.'
+        && \Webkul\Admin\Support\Portal\WorkerPortal::customerMessage("Lead source: YELP\nCSV record ID: 9") === null
+        && \Webkul\Admin\Support\Portal\WorkerPortal::customerMessage('Please call before coming.') === 'Please call before coming.');
+    $zip = \Webkul\Admin\Support\Contact\MapsLink::area('77002, USA');
+    $check('Lead with only a ZIP code -> Maps shows the ZIP area (search, not a point)', ($zip['area'] ?? false) === true && str_contains($zip['google'], 'query=77002%2C%20USA') && \Webkul\Admin\Support\Contact\MapsLink::area('') === null);
     $check('A visit without coordinates -> Maps by its address', str_contains((string) json_encode(\Webkul\Admin\Support\Contact\MapsLink::for(null, null, '2 Portal Ave, Houston, TX 77002')), 'query=2%20Portal%20Ave'));
     $dayMaps = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('Day list: Maps button with the coordinates', str_contains($body($dayMaps), 'geo:29.750000,-95.360000'));

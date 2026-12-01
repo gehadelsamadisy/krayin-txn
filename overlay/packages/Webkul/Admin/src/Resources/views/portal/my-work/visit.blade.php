@@ -48,7 +48,7 @@
                 <div><dt>Booking</dt><dd>{{ $card['title'] }}</dd></div>
             @endif
             @if ($card['request'])
-                <div><dt>What the customer asked for</dt><dd>{{ $card['request'] }}</dd></div>
+                <div><dt>What the customer wrote</dt><dd>{{ $card['request'] }}</dd></div>
             @endif
             @if ($card['booking_notes'])
                 <div><dt>Booking answers</dt><dd>{{ $card['booking_notes'] }}</dd></div>

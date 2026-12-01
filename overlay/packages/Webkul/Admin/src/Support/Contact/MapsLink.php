@@ -37,14 +37,30 @@ final class MapsLink
             return null;
         }
 
-        $query = rawurlencode($address);
+        return self::search($address, false);
+    }
+
+    /**
+     * An area, not a point: a ZIP code (e.g. "77494, USA"). Google Maps
+     * outlines a searched ZIP code in red; Apple Maps shows the area.
+     */
+    public static function area(string $area): ?array
+    {
+        $area = trim($area);
+
+        return $area === '' ? null : self::search($area, false) + ['area' => true];
+    }
+
+    private static function search(string $text, bool $exact): array
+    {
+        $query = rawurlencode($text);
 
         return [
             'geo' => "geo:0,0?q={$query}",
             'apple' => "https://maps.apple.com/?q={$query}",
             'google' => "https://www.google.com/maps/search/?api=1&query={$query}",
             'waze' => "https://waze.com/ul?q={$query}",
-            'exact' => false,
+            'exact' => $exact,
         ];
     }
 }

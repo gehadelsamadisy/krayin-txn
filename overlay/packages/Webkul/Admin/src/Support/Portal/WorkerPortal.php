@@ -171,7 +171,8 @@ final class WorkerPortal
                 'address' => filled($address) ? $address : null,
                 'maps' => \Webkul\Admin\Support\Contact\MapsLink::for($activity->latitude ?? null, $activity->longitude ?? null, filled($address) ? $address : null, $people->pluck('name')->filter()->implode(', ') ?: null),
                 'service' => $service !== '' ? $service : null,
-                'request' => $activityLeads->pluck('description')->filter()->map(fn ($text) => trim((string) $text))->unique()->implode("\n\n") ?: null,
+                // Only what the customer wrote; the import's bookkeeping lines are not for the worker.
+                'request' => $activityLeads->pluck('description')->map(fn ($text) => self::customerMessage((string) $text))->filter()->unique()->implode("\n\n") ?: null,
                 'booking_notes' => self::bookingNotes((string) $activity->comment),
                 'worker_notes' => array_values(array_filter((array) data_get($additional, 'txn.worker_notes', []), 'is_array')),
                 'done_at' => data_get($additional, 'txn.done_at'),
@@ -197,6 +198,26 @@ final class WorkerPortal
     }
 
     /** The booking comment without the bookkeeping lines (who booked, Cal.com status). */
+    /**
+     * The customer's own words from a lead description. Imported leads keep
+     * them after "Original lead message:"; the lines before it (lead source,
+     * IDs, CSV record, received time, address parts) are bookkeeping.
+     */
+    public static function customerMessage(string $description): ?string
+    {
+        $description = trim(str_replace("\r\n", "\n", $description));
+
+        if (preg_match('/Original lead message:\s*(.+)$/is', $description, $match)) {
+            return trim($match[1]) ?: null;
+        }
+
+        // Typed by staff (no import layout): drop any bookkeeping lines, keep the rest.
+        $bookkeeping = '/^(Lead source|Source lead ID|CSV record ID|Service requested|Email is proxied|Received at|Address|City|State\/province|Postal code)\s*:/i';
+        $lines = array_filter(preg_split('/\n/', $description) ?: [], fn ($line) => ! preg_match($bookkeeping, trim($line)));
+
+        return trim(implode("\n", $lines)) ?: null;
+    }
+
     private static function bookingNotes(string $comment): ?string
     {
         $lines = array_filter(

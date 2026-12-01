@@ -5,7 +5,7 @@
     $statusLabels = ['upcoming' => 'Upcoming', 'now' => 'Now', 'past' => 'Not marked done', 'done' => 'Done', 'problem' => "Couldn't finish", 'cancelled' => 'Cancelled'];
     $status = $card['status'];
     $detailUrl = route('admin.my_work.visits.show', $card['id']);
-    $notes = collect([$card['request'], $card['booking_notes']])->filter()->implode("\n");
+    $notes = (string) ($card['request'] ?? '');
 @endphp
 
 <li @class(['mw-stopline', 'is-'.$status])>
@@ -33,7 +33,7 @@
         @endif
 
         @if ($notes !== '' && $status !== 'cancelled')
-            <div class="mw-notes">{{ $notes }}</div>
+            <div class="mw-notes"><span class="mw-notes-label">Customer wrote</span>{{ $notes }}</div>
         @endif
 
         @if ($status !== 'cancelled')

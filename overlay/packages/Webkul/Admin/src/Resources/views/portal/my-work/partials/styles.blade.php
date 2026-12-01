@@ -86,7 +86,8 @@
     .mw-chip.is-done { background: var(--ok-soft); color: var(--ok); }
     .mw-chip.is-past, .mw-chip.is-problem { background: var(--warn-soft); color: var(--warn); }
     .mw-chip.is-new { background: var(--accent); color: #fff; }
-    .mw-notes { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .mw-notes { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+    .mw-notes-label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); white-space: normal; }
 
     /* Buttons */
     .mw-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }

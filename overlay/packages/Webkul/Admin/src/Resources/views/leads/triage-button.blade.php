@@ -7,6 +7,30 @@
         ->where('v.entity_id', $lead->id)
         ->whereIn('a.code', ['txn_next_action', 'txn_location', 'txn_missing', 'txn_service_category'])
         ->pluck('v.text_value', 'a.code');
+
+    // Where the customer is, before any visit is booked: the lead check's own (cached) Geocodio
+    // lookup. Exact address -> a pin; only a ZIP code -> the ZIP area; nothing -> a greyed-out button.
+    $leadMaps = null;
+    $leadMapsText = 'Open in Maps';
+    $leadPerson = $lead->person;
+
+    if ($leadPerson) {
+        $locator = app(\Webkul\Admin\Support\Contact\SlotSuggestionService::class);
+        $storedPlace = $locator->storedAddress($leadPerson);
+
+        try {
+            $place = $storedPlace['address'] ? $locator->locatePerson($leadPerson) : ['precision' => null];
+        } catch (\Throwable) {
+            $place = ['precision' => null]; // Geocodio not reachable / no key: the ZIP area still works
+        }
+
+        if (($place['precision'] ?? null) === 'address') {
+            $leadMaps = \Webkul\Admin\Support\Contact\MapsLink::for($place['lat'], $place['lon'], $place['address'], $leadPerson->name);
+        } elseif ($storedPlace['postal_code']) {
+            $leadMaps = \Webkul\Admin\Support\Contact\MapsLink::area($storedPlace['postal_code'].', USA');
+            $leadMapsText = 'Open in Maps (ZIP area)';
+        }
+    }
 @endphp
 
 @if ($triage->isNotEmpty())
@@ -48,4 +72,6 @@
             </button>
         </form>
     @endif
+
+    <span v-pre class="flex items-center">@include('admin::partials.maps-button', ['maps' => $leadMaps, 'text' => $leadMapsText, 'class' => 'secondary-button txn-maps-btn', 'disabledText' => 'No address'])</span>
 </div>
