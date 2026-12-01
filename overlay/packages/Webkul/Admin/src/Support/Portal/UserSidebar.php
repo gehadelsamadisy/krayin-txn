@@ -90,7 +90,12 @@ final class UserSidebar
         // The slots of the items the user placed are refilled in the user's order.
         $placed = array_values(array_filter($prefs['order'], fn ($key) => in_array($key, $top, true)));
         $queue = $placed;
-        $final = array_map(fn ($key) => in_array($key, $placed, true) ? array_shift($queue) : $key, $top);
+        $final = [];
+
+        foreach ($top as $key) {
+            $final[] = in_array($key, $placed, true) ? array_shift($queue) : $key;
+        }
+
         $position = array_flip($final);
 
         $hidden = array_diff($prefs['hidden'], self::ALWAYS_SHOWN);
