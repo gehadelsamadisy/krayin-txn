@@ -52,6 +52,28 @@ return [
     // Yelp messages (POST /txn/yelp-message, YelpMessageController): Zapier
     // posts each Yelp chat message; Krayin saves it in the lead database's
     // yelp_message table (connection msg_db). Own switch, off by default.
+    // Field visits (My work, Support\Portal\VisitThread, WorkerVisitNotifier).
+    // Own switches, not tied to the master switch; the Safety guards still
+    // decide who receives anything. On by default (asked for 2026-12-01).
+    'visits' => [
+        // New, moved and cancelled visits: a text to the assigned worker (the
+        // email to the worker is always sent) and an email to every admin.
+        'worker_sms' => true,
+        'admin_email' => true,
+
+        // Visit chat: a worker writes (or reports "Can't finish") -> email to
+        // the admins; an admin answers -> text to the worker.
+        'chat_admin_email' => true,
+        'chat_worker_sms' => true,
+
+        // Photos from the visit page: per photo (MB) and per visit.
+        'photo_max_mb' => 10,
+        'photo_max_count' => 20,
+
+        // "Can't finish" reasons, one per line ("Other" is always added).
+        'problem_reasons' => "Customer not home\nNo access to the property\nWrong service or job is bigger than booked\nSafety issue (weather, roof, dog)\nCustomer cancelled on site",
+    ],
+
     'yelp' => [
         'enabled' => false,
         'token' => env('YELP_MESSAGES_TOKEN'),

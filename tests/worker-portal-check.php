@@ -244,6 +244,103 @@ try {
             && DB::table('txn_events')->where('event', 'visit_note')->where('person_id', $personA->id)->exists());
     }
 
+    // ---- Field visits: chat with the office, "Can't finish", photos (VisitThread) ----
+    \Illuminate\Support\Facades\Storage::fake('local');
+    config([
+        'sms.account_sid' => 'AC'.str_repeat('a', 32), 'sms.auth_token' => 'check-token', 'sms.messaging_service_sid' => 'MG'.str_repeat('b', 32),
+        'txn.guard_sms' => true, 'sms.allowed_recipients' => ['+17135550199'],
+        'automation.visits.worker_sms' => true, 'automation.visits.admin_email' => true,
+        'automation.visits.chat_admin_email' => true, 'automation.visits.chat_worker_sms' => true,
+        'automation.visits.photo_max_mb' => 10, 'automation.visits.photo_max_count' => 3,
+    ]);
+    $workerA->update(['phone' => '+1 713 555 0199']);
+    $twilioTo = fn () => Http::recorded()->filter(fn ($pair) => str_contains($pair[0]->url(), 'api.twilio.com'))->map(fn ($pair) => $pair[0]->data()['To'] ?? '')->values();
+    $msgs = fn (int $id) => DB::table('txn_visit_messages')->where('activity_id', $id)->orderBy('id')->get();
+
+    $page = $call('GET', route('admin.my_work.visits.show', $visitA, false));
+    $check('Visit page (new look): own frame without Krayin\'s menus, Mark done / Can\'t finish / Photos / Chat', $page->getStatusCode() === 200
+        && str_contains($body($page), 'class="mw-bar"') && ! str_contains($body($page), 'admin.leads.index')
+        && str_contains($body($page), "Can't finish") && str_contains($body($page), 'Add photos') && str_contains($body($page), 'Chat with the office'), 'HTTP '.$page->getStatusCode());
+
+    $call('POST', route('admin.my_work.visits.messages', $visitA, false), ['body' => 'Running 10 minutes late.']);
+    $first = $msgs($visitA)->first();
+    $check('Worker writes to the office -> saved as the worker\'s message', $first && $first->sender === 'worker' && $first->body === 'Running 10 minutes late.' && (int) $first->worker_id === $workerA->id && $first->read_by_admin_at === null);
+    $call('POST', route('admin.my_work.visits.messages', $visitB, false), ['body' => 'Should not land']);
+    $check('... not on another worker\'s visit', $msgs($visitB)->isEmpty());
+    $check('Admins who get the email: active users with "All" permissions', in_array($admin->email, \Webkul\Admin\Support\Portal\VisitThread::adminEmails(), true) && ! in_array($workerUser->email, \Webkul\Admin\Support\Portal\VisitThread::adminEmails(), true));
+
+    $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Other', 'note' => '']);
+    $check('Can\'t finish with "Other" and no note -> refused', data_get($additional($visitA), 'txn.problem') === null);
+    $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Made up reason']);
+    $check('... a reason not in the list -> refused', data_get($additional($visitA), 'txn.problem') === null);
+    $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Customer not home', 'note' => 'Knocked and called twice.']);
+    $problem = data_get($additional($visitA), 'txn.problem');
+    $check('Can\'t finish -> stored on the visit, not done any more, posted in the chat', ($problem['reason'] ?? null) === 'Customer not home' && ($problem['note'] ?? null) === 'Knocked and called twice.'
+        && (int) DB::table('activities')->where('id', $visitA)->value('is_done') === 0 && $msgs($visitA)->last()->kind === 'problem', json_encode($problem));
+    $dayAgain = $call('GET', route('admin.my_work.index', ['date' => $day], false));
+    $check('... the day shows it as "Couldn\'t finish"', str_contains($body($dayAgain), 'is-problem') && str_contains($body($dayAgain), 'Couldn&#039;t finish'));
+
+    // Photos: a real 1x1 PNG, and a text file pretending to be a photo.
+    $pngPath = tempnam(sys_get_temp_dir(), 'png');
+    file_put_contents($pngPath, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+    $txtPath = tempnam(sys_get_temp_dir(), 'txt');
+    file_put_contents($txtPath, 'not a photo');
+    $upload = function (int $id, array $files) use ($kernel) {
+        $request = Request::create(route('admin.my_work.visits.photos', $id, false), 'POST', [], [], ['photos' => $files]);
+        app()->instance('request', $request);
+
+        return $kernel->handle($request);
+    };
+    $png = fn () => new \Illuminate\Http\UploadedFile($pngPath, 'roof.png', 'image/png', null, true);
+    $upload($visitA, [new \Illuminate\Http\UploadedFile($txtPath, 'roof.jpg', 'text/plain', null, true)]);
+    $check('Upload a file that is not a photo -> refused', DB::table('txn_visit_photos')->where('activity_id', $visitA)->doesntExist());
+    $upload($visitA, [$png(), $png()]);
+    $photoRows = DB::table('txn_visit_photos')->where('activity_id', $visitA)->get();
+    $check('Upload two photos -> saved on the private disk, with who added them', $photoRows->count() === 2 && $photoRows->every(fn ($row) => \Illuminate\Support\Facades\Storage::disk('local')->exists($row->path) && $row->uploaded_by === $workerA->name && $row->mime === 'image/png'));
+    $upload($visitA, [$png(), $png()]);
+    $check('... more than the limit per visit (3) -> refused', DB::table('txn_visit_photos')->where('activity_id', $visitA)->count() === 2);
+    $photoView = $call('GET', route('admin.my_work.photos.show', $photoRows->first()->id, false));
+    $check('Worker opens their photo -> the image', $photoView->getStatusCode() === 200 && str_starts_with((string) $photoView->headers->get('Content-Type'), 'image/png'), 'HTTP '.$photoView->getStatusCode());
+    $otherPhoto = DB::table('txn_visit_photos')->insertGetId(['activity_id' => $visitB, 'uploaded_by' => 'Bob', 'path' => 'txn/visit-photos/x.png', 'mime' => 'image/png', 'size' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    $check('... another worker\'s photo -> 403', $isError($call('GET', route('admin.my_work.photos.show', $otherPhoto, false)), 403));
+    $check('Worker can\'t open the admin appointment page', $isError($call('GET', route('admin.appointments.show', $visitA, false)), 403));
+
+    // Admin side.
+    $as($admin);
+    $before = $twilioTo()->count();
+    $adminPage = $call('GET', route('admin.appointments.show', $visitA, false));
+    $check('Appointment page shows the problem, the photos and the chat', $adminPage->getStatusCode() === 200 && str_contains($body($adminPage), "can't finish: Customer not home")
+        && str_contains($body($adminPage), route('admin.appointments.photos.show', $photoRows->first()->id, false)) && str_contains($body($adminPage), 'Running 10 minutes late.'), 'HTTP '.$adminPage->getStatusCode());
+    $check('... opening it marks the worker\'s messages read', $msgs($visitA)->whereNull('read_by_admin_at')->isEmpty());
+    $check('Admin opens a worker photo', $call('GET', route('admin.appointments.photos.show', $photoRows->first()->id, false))->getStatusCode() === 200);
+    $call('POST', route('admin.appointments.messages.store', $visitA, false), ['body' => 'OK, try again at 3 PM.']);
+    $check('Admin answers -> saved, and the worker gets a text with the link', $msgs($visitA)->last()->sender === 'admin' && $twilioTo()->count() === $before + 1 && $twilioTo()->last() === '+17135550199', $twilioTo()->implode(','));
+    $call('POST', route('admin.appointments.problem.handled', $visitA, false), ['note' => 'Rescheduled with the customer.']);
+    $check('Mark handled -> problem closed (kept in the history), noted in the chat', data_get($additional($visitA), 'txn.problem') === null && count(data_get($additional($visitA), 'txn.problem_history', [])) === 1 && $msgs($visitA)->last()->kind === 'resolved');
+    $list = $call('GET', route('admin.appointments.messages.index', [], false));
+    $check('Visit messages page lists the visit', $list->getStatusCode() === 200 && str_contains($body($list), 'Portal Customer One'), 'HTTP '.$list->getStatusCode());
+
+    // Mark done closes an open problem.
+    $as($workerUser);
+    $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Customer not home']);
+    $call('GET', route('admin.my_work.visits.show', $visitA, false));
+    $check('Worker opening the visit marks the office\'s answer read', $msgs($visitA)->where('sender', 'admin')->whereNull('read_by_worker_at')->isEmpty());
+    $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 1]);
+    $check('Mark done after "Can\'t finish" -> done, problem closed', (int) DB::table('activities')->where('id', $visitA)->value('is_done') === 1 && data_get($additional($visitA), 'txn.problem') === null);
+
+    // New / moved / cancelled visit -> text to the worker (email to the worker and admins is plain mail).
+    $as($admin);
+    $before = $twilioTo()->count();
+    $activityA = Webkul\Activity\Models\Activity::find($visitA);
+    $notifier = app(\Webkul\Admin\Support\Contact\WorkerVisitNotifier::class);
+    $notifier->booked($activityA, $personA, [$workerA->id]);
+    $check('New visit -> the worker gets a text', $twilioTo()->count() === $before + 1 && $twilioTo()->last() === '+17135550199');
+    config(['automation.visits.worker_sms' => false]);
+    $notifier->cancelled($activityA, $personA, [$workerA->id]);
+    $check('... "Text the worker" off -> no text', $twilioTo()->count() === $before + 1);
+    @unlink($pngPath);
+    @unlink($txtPath);
+
     // A login whose worker link is removed.
     $as($admin);
     $call('DELETE', route('admin.contacts.workers.login.unlink', $workerA->id, false));

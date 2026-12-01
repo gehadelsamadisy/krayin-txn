@@ -68,6 +68,55 @@
                 </div>
             </section>
 
+            {{-- The worker: "Can't finish" report, photos, chat (Support\Portal\VisitThread) --}}
+            <section class="tc-card {{ $problem ? 'tc-guard-on' : 'is-plain' }}" id="chat">
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'message', 'title' => 'Worker chat & photos', 'text' => 'Messages and photos from the worker\'s My work page. Your answer is texted to the worker.'])
+                <div class="tc-body ap-chat" v-pre>
+                    @if ($problem)
+                        <div class="ap-problem" role="status">
+                            <strong>{{ $problem['by'] ?? 'The worker' }} can't finish: {{ $problem['reason'] }}</strong>
+                            @if (! empty($problem['note']))
+                                <p>{{ $problem['note'] }}</p>
+                            @endif
+                            <small>{{ isset($problem['at']) ? \Carbon\CarbonImmutable::parse($problem['at'])->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') : '' }}. Sort it out in the chat, then mark it handled (or reschedule or cancel below).</small>
+                            <form method="POST" action="{{ route('admin.appointments.problem.handled', $activity->id) }}" class="ap-problem-form">
+                                @csrf
+                                <input type="text" name="note" maxlength="1000" class="tc-input" placeholder="What was decided (optional)">
+                                <button type="submit" class="tc-btn">Mark handled</button>
+                            </form>
+                        </div>
+                    @endif
+
+                    @if ($photos->isNotEmpty())
+                        <div class="ap-photos">
+                            @foreach ($photos as $photo)
+                                @php $url = route('admin.appointments.photos.show', $photo->id); @endphp
+                                @if (in_array($photo->mime, \Webkul\Admin\Support\Portal\VisitThread::INLINE_MIMES, true))
+                                    <a href="{{ $url }}" target="_blank" rel="noopener" title="{{ $photo->uploaded_by }}, {{ \Carbon\Carbon::parse($photo->created_at)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') }}"><img src="{{ $url }}" alt="Photo {{ $loop->iteration }} from the visit" loading="lazy"></a>
+                                @else
+                                    <a href="{{ $url }}" class="is-file">{{ strtoupper(pathinfo($photo->path, PATHINFO_EXTENSION)) }} photo {{ $loop->iteration }}</a>
+                                @endif
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @forelse ($messages as $msg)
+                        <div @class(['ap-msg', 'is-worker' => $msg->sender === 'worker', 'is-problem' => $msg->kind === 'problem', 'is-resolved' => $msg->kind === 'resolved'])>
+                            <small>{{ $msg->sender_name }}, {{ \Carbon\Carbon::parse($msg->created_at)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') }}</small>{{ $msg->body }}
+                        </div>
+                    @empty
+                        <p class="ap-muted">No messages yet. Write to the worker here: they get a text with a link to this visit.</p>
+                    @endforelse
+
+                    <form method="POST" action="{{ route('admin.appointments.messages.store', $activity->id) }}" class="ap-reply">
+                        @csrf
+                        <textarea name="body" maxlength="2000" required rows="2" class="tc-input" placeholder="Message to {{ $assigned->pluck('name')->implode(', ') ?: 'the worker' }}">{{ old('body') }}</textarea>
+                        @error('body') <p class="ap-check" data-kind="bad">{{ $message }}</p> @enderror
+                        <button type="submit" class="primary-button">Send to worker</button>
+                    </form>
+                </div>
+            </section>
+
             {{-- Admin actions --}}
             @if ($open && ($canReschedule || $canCancel))
                 <section class="tc-card is-plain">
@@ -217,6 +266,24 @@
             .tc .ap-history > div:last-child { border-bottom: 0; padding-bottom: 0; }
             .tc .ap-history span { color: var(--tc-muted); font-size: 12px; }
             .tc .ap-history p { grid-column: 1 / -1; margin: 0; color: var(--tc-muted); font-size: 13px; }
+            .tc .ap-chat { display: flex; flex-direction: column; gap: 10px; }
+            .tc .ap-problem { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--tc-warn-soft); color: var(--tc-ink); border-left: 4px solid var(--tc-warn); }
+            .tc .ap-problem p { margin: 0; white-space: pre-line; }
+            .tc .ap-problem small { color: var(--tc-muted); font-size: 12px; }
+            .tc .ap-problem-form { display: flex; gap: 8px; margin-top: 4px; }
+            .tc .ap-problem-form .tc-input { flex: 1; }
+            .tc .ap-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+            .tc .ap-photos a { display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--tc-line); background: var(--tc-band); }
+            .tc .ap-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+            .tc .ap-photos .is-file { display: grid; place-items: center; font-size: 12px; color: var(--tc-muted); text-align: center; padding: 6px; }
+            .tc .ap-msg { max-width: 80%; padding: 9px 12px; border-radius: 12px; background: var(--tc-brand-soft); align-self: flex-end; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; }
+            .tc .ap-msg small { display: block; color: var(--tc-muted); font-size: 11.5px; margin-bottom: 2px; }
+            .tc .ap-msg.is-worker { background: var(--tc-band); align-self: flex-start; }
+            .tc .ap-msg.is-problem { background: var(--tc-warn-soft); border: 1px solid var(--tc-warn); }
+            .tc .ap-msg.is-resolved { align-self: center; background: var(--tc-ok-soft); color: var(--tc-ok); }
+            .tc .ap-muted { margin: 0; color: var(--tc-muted); font-size: 13px; }
+            .tc .ap-reply { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+            .tc .ap-reply textarea { width: 100%; }
             [hidden] { display: none !important; }
             @media (max-width: 720px) { .tc .ap-facts, .tc .ap-pick { grid-template-columns: 1fr; } }
         </style>

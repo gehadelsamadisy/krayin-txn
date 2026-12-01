@@ -10,6 +10,7 @@ use Webkul\Admin\Http\Controllers\Controller;
 use Webkul\Admin\Models\Worker;
 use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Admin\Support\Contact\WorkerRouteService;
+use Webkul\Admin\Support\Portal\VisitThread;
 use Webkul\Admin\Support\Portal\WorkerPortal;
 
 /**
@@ -44,6 +45,7 @@ class MyWorkController extends Controller
             'day' => $day,
             'today' => $today,
             'cards' => WorkerPortal::visitCards($activities, $now),
+            'unread' => VisitThread::unread($activities->pluck('id')->all(), 'worker'),
         ]);
     }
 
@@ -98,9 +100,115 @@ class MyWorkController extends Controller
             return $this->notLinked();
         }
 
-        $card = WorkerPortal::visitCards(collect([$this->visit($worker, $id)]))->first();
+        $activity = $this->visit($worker, $id);
+        $card = WorkerPortal::visitCards(collect([$activity]))->first();
+        VisitThread::markRead($activity->id, 'worker');
 
-        return view('admin::portal.my-work.visit', compact('worker', 'card'));
+        return view('admin::portal.my-work.visit', [
+            'worker' => $worker,
+            'card' => $card,
+            'messages' => VisitThread::messages($activity->id),
+            'photos' => VisitThread::photos($activity->id),
+            'reasons' => VisitThread::problemReasons(),
+            'maxPhotos' => (int) config('automation.visits.photo_max_count', 20),
+            'maxMb' => (int) config('automation.visits.photo_max_mb', 10),
+        ]);
+    }
+
+    /** A message to the office about this visit. */
+    public function message(Request $request, int $id): RedirectResponse
+    {
+        $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
+        $activity = $this->visit($worker, $id);
+
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:2000'],
+        ], ['body.required' => 'Write a message first.']);
+
+        VisitThread::post($activity, 'worker', trim($validated['body']), 'message', $worker, auth()->guard('user')->user());
+
+        return redirect()->to(route('admin.my_work.visits.show', $activity->id).'#chat')->with('success', 'Sent to the office.');
+    }
+
+    /** "Can't finish": a reason and a note; the office is told at once. */
+    public function problem(Request $request, int $id): RedirectResponse
+    {
+        $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
+        $activity = $this->visit($worker, $id);
+
+        if (WorkerPortal::isCancelled($activity)) {
+            return redirect()->route('admin.my_work.visits.show', $activity->id)->with('warning', 'This visit was cancelled.');
+        }
+
+        $reasons = VisitThread::problemReasons();
+        $validated = $request->validate([
+            'reason' => ['required', 'string', \Illuminate\Validation\Rule::in($reasons)],
+            'note' => [$request->input('reason') === 'Other' ? 'required' : 'nullable', 'string', 'max:2000'],
+        ], [
+            'reason.required' => 'Pick what happened.',
+            'reason.in' => 'Pick one of the reasons.',
+            'note.required' => 'Say what happened.',
+        ]);
+
+        // Also when it was marked done before: it's not done after all.
+        VisitThread::reportProblem($activity, $worker, $validated['reason'], trim((string) ($validated['note'] ?? '')), auth()->guard('user')->user());
+
+        return redirect()->to(route('admin.my_work.visits.show', $activity->id).'#chat')->with('success', 'The office has been told.');
+    }
+
+    /** Photos from the visit (several at once; camera or gallery on a phone). */
+    public function photos(Request $request, int $id): RedirectResponse
+    {
+        $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
+        $activity = $this->visit($worker, $id);
+        $maxMb = (int) config('automation.visits.photo_max_mb', 10);
+        $left = (int) config('automation.visits.photo_max_count', 20) - VisitThread::photos($activity->id)->count();
+        $back = route('admin.my_work.visits.show', $activity->id).'#photos';
+
+        if ($left <= 0) {
+            return redirect()->to($back)->withErrors(['photos' => 'This visit already has the most photos allowed.']);
+        }
+
+        $request->validate([
+            'photos' => ['required', 'array', 'max:'.$left],
+            'photos.*' => ['file', 'max:'.($maxMb * 1024)],
+        ], [
+            'photos.required' => 'Choose at least one photo.',
+            'photos.max' => "You can add {$left} more ".($left === 1 ? 'photo' : 'photos').' to this visit.',
+            'photos.*.max' => "Each photo can be at most {$maxMb} MB.",
+            'photos.*.file' => 'That file could not be uploaded. Try again.',
+        ]);
+
+        foreach ($request->file('photos') as $file) {
+            $extension = strtolower((string) $file->getClientOriginalExtension());
+            $mime = (string) $file->getMimeType();
+
+            if (! in_array($extension, VisitThread::PHOTO_EXTENSIONS, true) || ! str_starts_with($mime, 'image/')) {
+                return redirect()->to($back)->withErrors(['photos' => 'Only photos (JPG, PNG, WebP, HEIC) can be added.']);
+            }
+        }
+
+        $user = auth()->guard('user')->user();
+        foreach ($request->file('photos') as $file) {
+            VisitThread::storePhoto($activity, $file, $worker, $user);
+        }
+
+        $count = count($request->file('photos'));
+        [$leadId, $personId] = VisitThread::links((int) $activity->id);
+        PipelineEvents::record('visit_photos', "{$worker->name} added {$count} ".($count === 1 ? 'photo' : 'photos').' to '.VisitThread::visitLine(WorkerPortal::visitCards(collect([$activity]))->first()),
+            ['activity_id' => $activity->id, 'worker_id' => $worker->id], $leadId, $personId);
+
+        return redirect()->to($back)->with('success', $count === 1 ? 'Photo added.' : "{$count} photos added.");
+    }
+
+    /** One photo of one of the worker's own visits. */
+    public function photo(int $photo)
+    {
+        $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
+        $row = \Illuminate\Support\Facades\DB::table('txn_visit_photos')->find($photo) ?? abort(404);
+        $this->visit($worker, (int) $row->activity_id);
+
+        return VisitThread::photoResponse($row);
     }
 
     /** Mark done (done = 1) or undo (done = 0). Not for cancelled visits. */
@@ -116,6 +224,12 @@ class MyWorkController extends Controller
 
         $additional = WorkerPortal::additional($activity);
         $user = auth()->guard('user')->user();
+
+        if ($done && ! empty($additional['txn']['problem'])) {
+            // Done after all: the open problem is closed (kept in the history).
+            $additional['txn']['problem_history'][] = $additional['txn']['problem'] + ['cleared_at' => now()->toIso8601String()];
+            unset($additional['txn']['problem']);
+        }
 
         if ($done) {
             $additional['txn']['done_at'] = now()->toIso8601String();

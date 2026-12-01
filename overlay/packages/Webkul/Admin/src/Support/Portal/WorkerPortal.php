@@ -138,6 +138,8 @@ final class WorkerPortal
             $activityLeads = $leads[$activity->id] ?? collect();
             $cancelled = self::isCancelled($activity);
             $isTask = data_get($additional, 'txn.kind') === 'worker_task';
+            $problem = data_get($additional, 'txn.problem');
+            $problem = is_array($problem) && ! empty($problem['reason']) ? $problem : null;
 
             $phones = $people->flatMap(function ($person) {
                 $numbers = json_decode((string) $person->contact_numbers, true) ?: [];
@@ -175,9 +177,11 @@ final class WorkerPortal
                 'done_at' => data_get($additional, 'txn.done_at'),
                 'done_by' => data_get($additional, 'txn.done_by_name'),
                 'is_task' => $isTask,
+                'problem' => $problem,
                 'status' => match (true) {
                     $cancelled => 'cancelled',
                     (bool) $activity->is_done => 'done',
+                    $problem !== null => 'problem',
                     $end && $end->lt($now) => 'past',
                     $start && $start->lte($now) => 'now',
                     default => 'upcoming',

@@ -3,12 +3,11 @@
     $routeName = ['day' => 'admin.my_work.index', 'week' => 'admin.my_work.week', 'route' => 'admin.my_work.route'][$tab];
     $urlFor = fn ($value) => route($routeName, ['date' => $value->toDateString()]);
     $tabUrl = fn (string $name) => route($name, $date->isSameDay($today) ? [] : ['date' => $date->toDateString()]);
-    $firstName = trim(strtok((string) $worker->name, ' ')) ?: $worker->name;
+    $unit = $tab === 'week' ? 'week' : 'day';
 @endphp
 
-<div class="mw-panel mw-head">
+<div class="mw-head">
     <div class="mw-head-text">
-        <p class="mw-kicker">My work · {{ $firstName }}</p>
         <h1 class="mw-title">{{ $title }}</h1>
         @if (! empty($summary))
             <p class="mw-summary">{!! $summary !!}</p>
@@ -21,13 +20,13 @@
         <a href="{{ $tabUrl('admin.my_work.route') }}" @if ($tab === 'route') aria-current="page" @endif>Route</a>
     </nav>
 
-    <form method="GET" action="{{ route($routeName) }}" class="mw-daynav" aria-label="Change {{ $tab === 'week' ? 'week' : 'day' }}">
-        <a class="is-arrow" href="{{ $urlFor($date->subDays($step)) }}" aria-label="Previous {{ $tab === 'week' ? 'week' : 'day' }}">&lsaquo;</a>
+    <form method="GET" action="{{ route($routeName) }}" class="mw-daynav" aria-label="Change {{ $unit }}">
+        <a class="is-arrow" href="{{ $urlFor($date->subDays($step)) }}" aria-label="Previous {{ $unit }}">&lsaquo;</a>
         <a href="{{ route($routeName) }}" @if ($isCurrent) aria-current="date" @endif>{{ $tab === 'week' ? 'This week' : 'Today' }}</a>
         <label class="mw-grow">
             <span class="sr-only">Pick a date</span>
             <input type="date" name="date" value="{{ $date->toDateString() }}" onchange="this.form.submit()">
         </label>
-        <a class="is-arrow" href="{{ $urlFor($date->addDays($step)) }}" aria-label="Next {{ $tab === 'week' ? 'week' : 'day' }}">&rsaquo;</a>
+        <a class="is-arrow" href="{{ $urlFor($date->addDays($step)) }}" aria-label="Next {{ $unit }}">&rsaquo;</a>
     </form>
 </div>

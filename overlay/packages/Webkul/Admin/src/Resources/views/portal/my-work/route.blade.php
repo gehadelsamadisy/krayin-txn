@@ -1,12 +1,10 @@
 {{-- My work > Route: the worker's day on the map (MyWorkController::route, WorkerRouteService). --}}
-<x-admin::layouts>
-    <x-slot:title>
-        My work: route
-    </x-slot>
+@extends('admin::portal.layout')
 
-    @include('admin::portal.my-work.partials.styles')
+@section('title', 'My work: route')
 
-    @push('styles')
+@section('content')
+@push('styles')
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
         <style>
             .mw-marker { align-items: center; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); color: #fff; display: flex; font: 700 13px/1 Inter, Arial, sans-serif; height: 30px; justify-content: center; width: 30px; }
@@ -49,7 +47,7 @@
         $mapsUrl = fn ($address) => 'https://www.google.com/maps/search/?api=1&query='.rawurlencode((string) $address);
     @endphp
 
-    <div class="mw" v-pre style="--mw-route: {{ $route['color'] }}">
+    <div class="mw-page" style="--mw-route: {{ $route['color'] }}">
         @include('admin::portal.my-work.partials.head', [
             'tab' => 'route',
             'title' => $day->isSameDay($today) ? 'Today, '.$day->format('l M j') : $day->format('l, M j, Y'),
@@ -211,4 +209,4 @@
             </script>
         @endPushOnce
     @endif
-</x-admin::layouts>
+@endsection

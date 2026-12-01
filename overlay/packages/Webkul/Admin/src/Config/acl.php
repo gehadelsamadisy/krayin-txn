@@ -110,7 +110,7 @@ return [
         // only give those two to the Administrator role.
         'key' => 'appointments',
         'name' => 'Appointments',
-        'route' => ['admin.appointments.show', 'admin.appointments.check', 'admin.appointments.suggest', 'admin.appointments.customers'],
+        'route' => ['admin.appointments.show', 'admin.appointments.check', 'admin.appointments.suggest', 'admin.appointments.customers', 'admin.appointments.messages.index', 'admin.appointments.messages.store', 'admin.appointments.problem.handled', 'admin.appointments.photos.show'],
         'sort' => 2.3,
     ], [
         'key' => 'appointments.create',
@@ -140,12 +140,12 @@ return [
     ], [
         'key' => 'my_work.visits',
         'name' => 'Visit details',
-        'route' => ['admin.my_work.visits.show'],
+        'route' => ['admin.my_work.visits.show', 'admin.my_work.photos.show'],
         'sort' => 1,
     ], [
         'key' => 'my_work.visits.update',
-        'name' => 'Mark done and add notes',
-        'route' => ['admin.my_work.visits.done', 'admin.my_work.visits.notes'],
+        'name' => 'Mark done, notes, photos, chat with the office',
+        'route' => ['admin.my_work.visits.done', 'admin.my_work.visits.notes', 'admin.my_work.visits.messages', 'admin.my_work.visits.problem', 'admin.my_work.visits.photos'],
         'sort' => 1,
     ], [
         'key' => 'quotes',

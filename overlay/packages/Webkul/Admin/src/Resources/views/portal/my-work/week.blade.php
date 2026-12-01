@@ -1,20 +1,18 @@
 {{-- My work > Week: Monday to Sunday for the logged-in worker (MyWorkController::week). --}}
-<x-admin::layouts>
-    <x-slot:title>
-        My work: week
-    </x-slot>
+@extends('admin::portal.layout')
 
-    @include('admin::portal.my-work.partials.styles')
+@section('title', 'My work: week')
 
-    @php
+@section('content')
+@php
         $time = fn ($value) => $value ? $value->format('g:i A') : '';
-        $statusLabels = ['upcoming' => 'Upcoming', 'now' => 'Now', 'past' => 'Not done', 'done' => 'Done', 'cancelled' => 'Cancelled'];
+        $statusLabels = ['upcoming' => 'Upcoming', 'now' => 'Now', 'past' => 'Not done', 'done' => 'Done', 'problem' => "Couldn't finish", 'cancelled' => 'Cancelled'];
         $total = $days->sum(fn ($entry) => $entry['cards']->where('status', '!=', 'cancelled')->count());
         $weekEnd = $weekStart->addDays(6);
         $isThisWeek = $today->betweenIncluded($weekStart, $weekEnd->endOfDay());
     @endphp
 
-    <div class="mw" v-pre>
+    <div class="mw-page">
         @include('admin::portal.my-work.partials.head', [
             'tab' => 'week',
             'title' => $weekStart->format('M j').' – '.$weekEnd->format($weekStart->month === $weekEnd->month ? 'j, Y' : 'M j, Y'),
@@ -54,4 +52,4 @@
             </section>
         @endforeach
     </div>
-</x-admin::layouts>
+@endsection

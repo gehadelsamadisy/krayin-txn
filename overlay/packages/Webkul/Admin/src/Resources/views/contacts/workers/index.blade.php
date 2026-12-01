@@ -31,6 +31,11 @@
             </div>
 
             <div class="tc-top-actions">
+                @if (bouncer()->hasPermission('appointments'))
+                    @php $visitUnread = \Webkul\Admin\Support\Portal\VisitThread::unreadForAdmins(); @endphp
+                    <a href="{{ route('admin.appointments.messages.index') }}" class="secondary-button">Visit messages{{ $visitUnread ? " ({$visitUnread})" : '' }}</a>
+                @endif
+
                 <a href="{{ route('admin.contacts.workers.routes') }}" class="secondary-button">Routes</a>
 
                 @include('admin::contacts.calcom-sync-button')

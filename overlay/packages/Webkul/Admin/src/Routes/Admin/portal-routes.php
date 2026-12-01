@@ -23,6 +23,14 @@ Route::controller(MyWorkController::class)->prefix('my-work')->group(function ()
     Route::post('visits/{id}/done', 'done')->whereNumber('id')->name('admin.my_work.visits.done');
 
     Route::post('visits/{id}/notes', 'addNote')->whereNumber('id')->name('admin.my_work.visits.notes');
+
+    Route::post('visits/{id}/messages', 'message')->whereNumber('id')->name('admin.my_work.visits.messages');
+
+    Route::post('visits/{id}/problem', 'problem')->whereNumber('id')->name('admin.my_work.visits.problem');
+
+    Route::post('visits/{id}/photos', 'photos')->whereNumber('id')->name('admin.my_work.visits.photos');
+
+    Route::get('photos/{photo}', 'photo')->whereNumber('photo')->name('admin.my_work.photos.show');
 });
 
 Route::controller(WorkerLoginController::class)->prefix('contacts/workers/{worker}/login')->group(function () {

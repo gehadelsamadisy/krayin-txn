@@ -7,27 +7,34 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 use Webkul\Admin\Models\Worker;
+use Webkul\Admin\Support\Portal\VisitThread;
 use Webkul\Contact\Models\Person;
 
 /**
- * Emails workers about their customer visits (CRM spec, Notifications):
- * booked → the assigned worker; rescheduled → the old and the new worker;
- * cancelled → the assigned worker. Sent through Krayin's mail transport, so
- * the mail guard (config/mail_guard.php) applies. A failed email is logged
- * and never stops the booking sync.
+ * Tells the people doing the work about customer visits (CRM spec,
+ * Notifications): booked -> the assigned worker; rescheduled -> the old and
+ * the new worker; cancelled -> the assigned worker. And one email per change
+ * to every admin.
+ *
+ *   Worker  email (always) + a text (automation.visits.worker_sms). Both link
+ *           to the visit in My work, the only page a worker can open.
+ *   Admins  email (automation.visits.admin_email), linking to the appointment.
+ *
+ * Mail and SMS guards apply. A failed message is logged and never stops the
+ * booking or the Cal.com sync.
  */
 final class WorkerVisitNotifier
 {
+    public function __construct(private SmsSender $sms) {}
+
     public function booked($activity, Person $person, array $workerIds): void
     {
         foreach ($this->workers($workerIds) as $worker) {
-            $this->send($worker, 'New visit: '.$this->when($activity->schedule_from), $this->body(
-                $worker,
-                'A customer booked a home visit with you.',
-                $activity,
-                $person
-            ));
+            $this->tell($worker, 'New visit: '.$this->when($activity->schedule_from), 'A customer booked a home visit with you.', $activity, $person,
+                'New visit '.$this->when($activity->schedule_from).": {$person->name}".$this->addressPart($activity));
         }
+
+        $this->admins('New visit: '.$this->when($activity->schedule_from), 'A visit was booked.', $activity, $person, $workerIds);
     }
 
     /**
@@ -45,36 +52,75 @@ final class WorkerVisitNotifier
             if ($keeps && $had) {
                 $subject = 'Visit moved: '.$this->when($activity->schedule_from);
                 $intro = "The customer moved their visit to a new time.\n{$previously}";
+                $text = "Visit moved to {$this->when($activity->schedule_from)}: {$person->name} (was {$this->when($oldFrom)})";
             } elseif ($keeps) {
                 $subject = 'New visit: '.$this->when($activity->schedule_from);
                 $intro = 'A customer rescheduled their visit to a time with you.';
+                $text = "New visit {$this->when($activity->schedule_from)}: {$person->name}".$this->addressPart($activity);
             } else {
                 $subject = 'Visit removed from your schedule: '.$this->when($oldFrom);
                 $intro = "The customer rescheduled to a time with another worker; this visit is no longer yours.\n{$previously}";
+                $text = "Visit removed from your schedule: {$person->name}, {$this->when($oldFrom)} (moved to another worker)";
             }
 
-            $this->send($worker, $subject, $this->body($worker, $intro, $activity, $person, $keeps));
+            $this->tell($worker, $subject, $intro, $activity, $person, $text, $keeps);
         }
+
+        $this->admins('Visit moved: '.$this->when($activity->schedule_from), "A visit was moved.\n{$previously}", $activity, $person, $newWorkerIds, $oldWorkerIds);
     }
 
     public function cancelled($activity, Person $person, array $workerIds): void
     {
         foreach ($this->workers($workerIds) as $worker) {
-            $this->send($worker, 'Visit cancelled: '.$this->when($activity->schedule_from), $this->body(
-                $worker,
-                'The customer cancelled this visit. It is off your schedule.',
-                $activity,
-                $person
-            ));
+            $this->tell($worker, 'Visit cancelled: '.$this->when($activity->schedule_from), 'The customer cancelled this visit. It is off your schedule.', $activity, $person,
+                "Visit cancelled: {$person->name}, {$this->when($activity->schedule_from)}. It is off your schedule.", false);
         }
+
+        $this->admins('Visit cancelled: '.$this->when($activity->schedule_from), 'A visit was cancelled.', $activity, $person, $workerIds);
     }
 
     private function workers(array $ids)
     {
-        return Worker::query()
-            ->whereIn('id', array_filter(array_map('intval', $ids)))
-            ->get()
-            ->filter(fn (Worker $worker) => filter_var($worker->email, FILTER_VALIDATE_EMAIL));
+        return Worker::query()->whereIn('id', array_filter(array_map('intval', $ids)))->get();
+    }
+
+    /** Email (if the worker has an address) and text (if on and they have a phone). */
+    private function tell(Worker $worker, string $subject, string $intro, $activity, Person $person, string $text, bool $stillTheirs = true): void
+    {
+        if (filter_var($worker->email, FILTER_VALIDATE_EMAIL)) {
+            $this->send($worker, $subject, $this->body($worker, $intro, $activity, $person, $stillTheirs));
+        }
+
+        if (config('automation.visits.worker_sms', true) && filled($worker->phone)) {
+            try {
+                $this->sms->sendToStaff($worker->phone, $text.($stillTheirs ? ' Details: '.route('admin.my_work.visits.show', $activity->id) : ''));
+            } catch (Throwable $exception) {
+                Log::error('Krayin could not text a worker about a visit.', ['worker_id' => $worker->id, 'error' => $exception->getMessage()]);
+            }
+        }
+    }
+
+    /** One email to every admin about this change. */
+    private function admins(string $subject, string $intro, $activity, Person $person, array $workerIds, array $oldWorkerIds = []): void
+    {
+        if (! config('automation.visits.admin_email', true)) {
+            return;
+        }
+
+        $names = fn (array $ids) => Worker::query()->whereIn('id', array_filter(array_map('intval', $ids)))->pluck('name')->implode(', ');
+        $worker = $names($workerIds) ?: 'not assigned';
+        $before = $oldWorkerIds && $names($oldWorkerIds) !== $names($workerIds) ? ' (was '.($names($oldWorkerIds) ?: 'not assigned').')' : '';
+
+        VisitThread::emailAdmins($subject.' ('.$person->name.')', implode("\n", [
+            $intro,
+            '',
+            "Customer: {$person->name}",
+            'When: '.$this->when($activity->schedule_from),
+            'Address: '.($activity->location ?: 'not known yet'),
+            "Worker: {$worker}{$before}",
+            '',
+            'Open in Krayin: '.route('admin.appointments.show', $activity->id),
+        ]));
     }
 
     private function body(Worker $worker, string $intro, $activity, Person $person, bool $showTime = true): string
@@ -100,10 +146,17 @@ final class WorkerVisitNotifier
             $lines[] = "Phone: {$phones}";
         }
 
-        $lines[] = '';
-        $lines[] = 'Open in Krayin: '.route('admin.activities.edit', $activity->id);
+        if ($showTime) {
+            $lines[] = '';
+            $lines[] = 'Open in My work: '.route('admin.my_work.visits.show', $activity->id);
+        }
 
         return implode("\n", $lines);
+    }
+
+    private function addressPart($activity): string
+    {
+        return $activity->location ? ', '.$activity->location : '';
     }
 
     /** Activity times are stored as wall time in the company time zone (slot_finder.timezone). */

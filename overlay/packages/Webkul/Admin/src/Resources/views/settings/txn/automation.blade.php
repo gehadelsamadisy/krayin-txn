@@ -226,6 +226,40 @@
                 </div>
             </section>
 
+            {{-- Field visits: My work alerts, chat, photos (WorkerVisitNotifier, Support\Portal\VisitThread) --}}
+            <section class="tc-card is-plain">
+                @include('admin::settings.txn.partials.card-head', [
+                    'icon' => 'wrench',
+                    'title' => 'Field visits',
+                    'text' => 'What workers and admins are told about visits, the visit chat and photos on My work. Own switches: not affected by the master switch. The Safety guards still apply.',
+                ])
+                <div class="tc-body">
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.worker_sms', 'help' => 'A short text with the time, customer, address and a link to the visit in My work. The worker always gets the email too.'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.admin_email', 'help' => 'Every active user with the Administrator role ("All" permissions).'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_admin_email', 'help' => 'A worker\'s message or "Can\'t finish" report from a visit. Answer on the appointment page or Contacts > Workers > Visit messages.'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_worker_sms', 'help' => 'Your answer, with a link to the visit in My work.'])
+
+                    <div class="tc-grid">
+                        @foreach (['automation.visits.photo_max_mb', 'automation.visits.photo_max_count'] as $key)
+                            <div class="tc-field">
+                                <label for="f-{{ $inputNames[$key] }}" class="tc-label">{{ $fields[$key][2] }}</label>
+                                <input id="f-{{ $inputNames[$key] }}" type="number" min="{{ $fields[$key][3]['min'] }}" max="{{ $fields[$key][3]['max'] }}" name="{{ $inputNames[$key] }}"
+                                    value="{{ old($inputNames[$key], $values[$key]) }}" class="tc-input" @disabled(! $canEdit)>
+                                @include('admin::settings.txn.partials.field-meta', ['key' => $key])
+                            </div>
+                        @endforeach
+
+                        @php $key = 'automation.visits.problem_reasons'; @endphp
+                        <div class="tc-field tc-wide">
+                            <label for="f-{{ $inputNames[$key] }}" class="tc-label">{{ $fields[$key][2] }}</label>
+                            <textarea id="f-{{ $inputNames[$key] }}" name="{{ $inputNames[$key] }}" rows="5" maxlength="{{ $fields[$key][3]['max'] }}" class="tc-input" @disabled(! $canEdit)>{{ old($inputNames[$key], $values[$key]) }}</textarea>
+                            <p class="tc-help">The choices a worker sees after tapping "Can't finish". "Other" is always added at the end and needs a note.</p>
+                            @include('admin::settings.txn.partials.field-meta', ['key' => $key])
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             {{-- Email replies (Support\Replies\EmailReplyImporter) --}}
             @php $intakeOn = ! empty($values['automation.email_intake.enabled']); @endphp
             <section class="tc-card {{ $intakeOn ? 'tc-state-ready' : 'is-plain' }}">

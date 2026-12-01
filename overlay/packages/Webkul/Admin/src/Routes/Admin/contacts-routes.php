@@ -135,6 +135,15 @@ Route::prefix('contacts')->group(function () {
 
         Route::get('{id}', 'show')->whereNumber('id')->name('admin.appointments.show');
 
+        // Field visits: chat with the worker, "Can't finish" reports, photos (Support\Portal\VisitThread).
+        Route::get('messages', 'messages')->name('admin.appointments.messages.index');
+
+        Route::post('{id}/messages', 'message')->whereNumber('id')->name('admin.appointments.messages.store');
+
+        Route::post('{id}/problem-handled', 'problemHandled')->whereNumber('id')->name('admin.appointments.problem.handled');
+
+        Route::get('photos/{photo}', 'photo')->whereNumber('photo')->name('admin.appointments.photos.show');
+
         Route::post('{id}/reschedule', 'reschedule')->whereNumber('id')->name('admin.appointments.reschedule');
 
         Route::post('{id}/cancel', 'cancel')->whereNumber('id')->name('admin.appointments.cancel');

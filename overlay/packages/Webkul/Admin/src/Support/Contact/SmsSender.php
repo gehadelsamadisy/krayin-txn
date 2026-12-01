@@ -36,6 +36,48 @@ final class SmsSender
             return ['status' => 'blocked', 'to' => $to, 'error' => 'Not an allowed test number (SMS_ALLOWED_RECIPIENTS).'];
         }
 
+        $result = $this->post($to, $body, ['person_id' => $person->id]);
+
+        if ($result['status'] !== 'sent') {
+            return $result;
+        }
+
+        $messageSid = $result['sid'];
+        $this->note($person, $lead, $to, $body, $messageSid);
+
+        // Copy for Leads > SMS messages, so the thread with the customer is complete.
+        \Webkul\Admin\Support\Replies\SmsInbox::recordOutgoing($messageSid, $to, (string) ($result['from'] ?: config('sms.from_number')), $body, (int) $person->id, is_object($lead) ? (int) $lead->id : null, auth()->guard('user')->id());
+
+        return ['status' => 'sent', 'to' => $to, 'sid' => $messageSid];
+    }
+
+    /**
+     * A text to staff (a worker about their visits): same guard and Twilio
+     * account, but no note on a contact and no copy in Leads > SMS messages.
+     *
+     * @return array{status: string, to: ?string, sid?: string, error?: string}
+     */
+    public function sendToStaff(?string $number, string $body): array
+    {
+        $to = ContactDataNormalizer::phone($number);
+
+        if ($to === null || ! str_starts_with($to, '+')) {
+            return ['status' => 'skipped', 'to' => null, 'error' => 'No phone number in international format (+country code).'];
+        }
+
+        if (! self::allowedNumber($to)) {
+            return ['status' => 'blocked', 'to' => $to, 'error' => 'Not an allowed test number (SMS guard).'];
+        }
+
+        $result = $this->post($to, $body, ['staff' => true]);
+        unset($result['from']);
+
+        return $result;
+    }
+
+    /** The Twilio call. @return array{status: string, to: string, sid?: string, from?: string, error?: string} */
+    private function post(string $to, string $body, array $context): array
+    {
         $sid = config('sms.account_sid');
         $token = config('sms.auth_token');
         $service = config('sms.messaging_service_sid');
@@ -63,7 +105,7 @@ final class SmsSender
 
         if (! $response->successful()) {
             $error = $response->json('message') ?? "HTTP {$response->status()}";
-            Log::error('Twilio rejected an SMS.', ['to' => $to, 'person_id' => $person->id, 'error' => $error, 'code' => $response->json('code')]);
+            Log::error('Twilio rejected an SMS.', ['to' => $to, 'error' => $error, 'code' => $response->json('code')] + $context);
 
             // A wrong account or token (not a problem with this one number).
             if (ServiceHealth::isAuthFailure($response)) {
@@ -75,13 +117,7 @@ final class SmsSender
 
         ServiceHealth::ok('twilio');
 
-        $messageSid = (string) $response->json('sid');
-        $this->note($person, $lead, $to, $body, $messageSid);
-
-        // Copy for Leads > SMS messages, so the thread with the customer is complete.
-        \Webkul\Admin\Support\Replies\SmsInbox::recordOutgoing($messageSid, $to, (string) ($response->json('from') ?: $from), $body, (int) $person->id, is_object($lead) ? (int) $lead->id : null, auth()->guard('user')->id());
-
-        return ['status' => 'sent', 'to' => $to, 'sid' => $messageSid];
+        return ['status' => 'sent', 'to' => $to, 'sid' => (string) $response->json('sid'), 'from' => (string) ($response->json('from') ?: $from)];
     }
 
     /** Whether the SMS guard lets a text go to this number (guard off, or an allowed test number). */
