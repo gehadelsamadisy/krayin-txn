@@ -15,7 +15,10 @@ class UnreadController extends Controller
 {
     public function index(): JsonResponse
     {
-        return response()->json(['sections' => UnreadCounts::forAdmin()])
-            ->header('Cache-Control', 'no-store');
+        return response()->json([
+            'sections' => UnreadCounts::forAdmin(),
+            // The bell in the top bar.
+            'notifications' => \Webkul\Admin\Support\Portal\Notifications::unreadCount((int) auth()->guard('user')->id()),
+        ])->header('Cache-Control', 'no-store');
     }
 }

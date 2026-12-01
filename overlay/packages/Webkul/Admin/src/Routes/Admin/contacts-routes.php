@@ -167,5 +167,16 @@ Route::controller(\Webkul\Admin\Http\Controllers\SidebarController::class)->pref
     Route::delete('', 'reset')->name('admin.sidebar.reset');
 });
 
+// TXN: the bell, notifications inside Krayin for every user (own notifications only; workers too).
+Route::controller(\Webkul\Admin\Http\Controllers\NotificationController::class)->prefix('notifications')->group(function () {
+    Route::get('', 'index')->name('admin.notifications.index');
+
+    Route::get('list', 'list')->name('admin.notifications.list');
+
+    Route::get('{id}/open', 'open')->whereNumber('id')->name('admin.notifications.open');
+
+    Route::post('read-all', 'readAll')->name('admin.notifications.read_all');
+});
+
 // TXN: My work (worker portal) + worker login accounts.
 require __DIR__.'/portal-routes.php';

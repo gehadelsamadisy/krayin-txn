@@ -75,6 +75,9 @@ final class VisitThread
 
         $what = self::visitLine(WorkerPortal::visitCards(collect([$activity]))->first());
         WorkerChat::post($worker, 'worker', trim("Can't finish ({$what}): {$reason}.".($note !== '' ? "\n{$note}" : '')), 'problem', (int) $activity->id, $user);
+
+        // The bell for staff (the reporting worker's own login excluded).
+        Notifications::send(array_diff(Notifications::staffUserIds(), [(int) ($user->id ?? 0)]), 'problem', "Can't finish: {$reason}", "{$worker->name} · {$what}", (int) $activity->id);
     }
 
     /** An admin closes the problem; the worker sees it in their chat. Returns whether there was one. */
@@ -89,6 +92,8 @@ final class VisitThread
         foreach (self::assignedWorkers($activity) as $worker) {
             WorkerChat::post($worker, 'admin', trim("Problem handled ({$what}).".($note !== '' ? "\n".mb_substr($note, 0, 1000) : '')), 'resolved', (int) $activity->id, $user);
         }
+
+        Notifications::send(Notifications::workerUserIds(self::assignedWorkers($activity)->pluck('id')), 'handled', 'Problem handled', $what.($note !== '' ? ' · '.mb_substr($note, 0, 200) : ''), (int) $activity->id);
 
         return true;
     }

@@ -136,8 +136,11 @@ class MyWorkController extends Controller
     {
         $worker = $this->worker();
 
-        return response()->json($worker ? \Webkul\Admin\Support\Portal\UnreadCounts::forWorker($worker->id) : ['count' => 0, 'latest' => null])
-            ->header('Cache-Control', 'no-store');
+        $data = $worker ? \Webkul\Admin\Support\Portal\UnreadCounts::forWorker($worker->id) : ['count' => 0, 'latest' => null];
+        // The bell in the top bar.
+        $data['notifications'] = \Webkul\Admin\Support\Portal\Notifications::unreadCount((int) auth()->guard('user')->id());
+
+        return response()->json($data)->header('Cache-Control', 'no-store');
     }
 
     public function chat(Request $request): View

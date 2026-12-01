@@ -90,6 +90,9 @@
         @include('admin::contacts.workers.schedule-styles')
     @endif
 
+    {{-- TXN: the bell and notification rows (header + See all pages). --}}
+    @include('admin::notifications.styles')
+
     @if (request()->routeIs('admin.contacts.workers.routes'))
         @include('admin::contacts.workers.routes-styles')
     @endif
@@ -334,12 +337,55 @@
                             counts[key] = section.count;
                             paint(key);
                         });
+                        bellCount(data.notifications);
                     } catch (error) {
                         // Offline for a moment: the next check catches up.
                     }
                 };
 
                 window.txnWorkersChatBadge = (n) => { counts.workers_chat = Number(n) || 0; paint('workers_chat'); };
+
+                // The bell: number of unread notifications; the list loads each time it opens.
+                const bellCount = (n) => {
+                    const badge = document.getElementById('txn-bell-count');
+                    if (! badge || n === undefined) return;
+                    badge.textContent = n > 99 ? '99+' : String(n);
+                    badge.hidden = ! n;
+                };
+                const bellPanel = () => document.getElementById('txn-bell-panel');
+                const bellLoad = async () => {
+                    const panel = bellPanel();
+                    try {
+                        const response = await fetch(panel.dataset.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' });
+                        panel.innerHTML = response.ok ? await response.text() : '<p class="txn-bell-empty">Could not load the notifications.</p>';
+                    } catch (error) {
+                        panel.innerHTML = '<p class="txn-bell-empty">No connection. Try again.</p>';
+                    }
+                };
+                const bellOpen = (open) => {
+                    const panel = bellPanel();
+                    const button = document.getElementById('txn-bell-btn');
+                    if (! panel || ! button) return;
+                    panel.hidden = ! open;
+                    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    if (open) { panel.innerHTML = '<p class="txn-bell-empty">Loading…</p>'; bellLoad(); }
+                };
+                // Delegated on document: Vue re-renders the header when it mounts.
+                document.addEventListener('click', (event) => {
+                    if (event.target.closest('#txn-bell-btn')) { bellOpen(bellPanel()?.hidden); return; }
+                    if (! event.target.closest('#txn-bell-panel') && bellPanel() && ! bellPanel().hidden) bellOpen(false);
+                });
+                document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && bellPanel() && ! bellPanel().hidden) { bellOpen(false); document.getElementById('txn-bell-btn')?.focus(); } });
+                document.addEventListener('submit', async (event) => {
+                    const form = event.target.closest('[data-bell-read-all]');
+                    if (! form) return;
+                    event.preventDefault();
+                    try {
+                        await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
+                    } catch (error) {}
+                    bellCount(0);
+                    bellLoad();
+                });
 
                 // "Customize sidebar" at the bottom of the sidebar, styled like its items (also in the profile menu).
                 const addCustomizeLink = () => {

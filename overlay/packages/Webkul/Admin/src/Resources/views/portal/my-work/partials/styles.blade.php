@@ -29,6 +29,7 @@
     .mw-bar-chat[aria-current="page"] { background: #fff; color: var(--accent); }
     .mw-bar-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #d1453b; color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
     .mw-bar-count[hidden] { display: none; }
+    .mw-bar-bell { padding: 0 10px; }
     @media (max-width: 420px) { .mw-bar-user { display: none; } }
     .mw-bar-out { min-height: 40px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 10px; background: transparent; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
 

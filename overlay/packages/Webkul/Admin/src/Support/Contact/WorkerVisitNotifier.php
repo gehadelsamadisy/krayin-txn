@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 use Webkul\Admin\Models\Worker;
+use Webkul\Admin\Support\Portal\Notifications;
 use Webkul\Admin\Support\Portal\VisitThread;
 use Webkul\Contact\Models\Person;
 
@@ -32,9 +33,10 @@ final class WorkerVisitNotifier
         foreach ($this->workers($workerIds) as $worker) {
             $this->tell($worker, 'New visit: '.$this->when($activity->schedule_from), 'A customer booked a home visit with you.', $activity, $person,
                 'New visit '.$this->when($activity->schedule_from).": {$person->name}".$this->addressPart($activity));
+            $this->bell($worker, 'booked', 'New visit: '.$this->when($activity->schedule_from), $activity, $person, true);
         }
 
-        $this->admins('New visit: '.$this->when($activity->schedule_from), 'A visit was booked.', $activity, $person, $workerIds);
+        $this->admins('New visit: '.$this->when($activity->schedule_from), 'A visit was booked.', $activity, $person, $workerIds, [], 'booked');
     }
 
     /**
@@ -53,20 +55,27 @@ final class WorkerVisitNotifier
                 $subject = 'Visit moved: '.$this->when($activity->schedule_from);
                 $intro = "The customer moved their visit to a new time.\n{$previously}";
                 $text = "Visit moved to {$this->when($activity->schedule_from)}: {$person->name} (was {$this->when($oldFrom)})";
+                $kind = 'moved';
+                $bellTitle = "Visit moved to {$this->when($activity->schedule_from)} (was {$this->when($oldFrom)})";
             } elseif ($keeps) {
                 $subject = 'New visit: '.$this->when($activity->schedule_from);
                 $intro = 'A customer rescheduled their visit to a time with you.';
                 $text = "New visit {$this->when($activity->schedule_from)}: {$person->name}".$this->addressPart($activity);
+                $kind = 'booked';
+                $bellTitle = $subject;
             } else {
                 $subject = 'Visit removed from your schedule: '.$this->when($oldFrom);
                 $intro = "The customer rescheduled to a time with another worker; this visit is no longer yours.\n{$previously}";
                 $text = "Visit removed from your schedule: {$person->name}, {$this->when($oldFrom)} (moved to another worker)";
+                $kind = 'removed';
+                $bellTitle = "Removed from your schedule: {$this->when($oldFrom)} (moved to another worker)";
             }
 
             $this->tell($worker, $subject, $intro, $activity, $person, $text, $keeps);
+            $this->bell($worker, $kind, $bellTitle, $activity, $person, $keeps, $oldFrom);
         }
 
-        $this->admins('Visit moved: '.$this->when($activity->schedule_from), "A visit was moved.\n{$previously}", $activity, $person, $newWorkerIds, $oldWorkerIds);
+        $this->admins("Visit moved to {$this->when($activity->schedule_from)} (was {$this->when($oldFrom)})", "A visit was moved.\n{$previously}", $activity, $person, $newWorkerIds, $oldWorkerIds, 'moved');
     }
 
     public function cancelled($activity, Person $person, array $workerIds): void
@@ -74,9 +83,11 @@ final class WorkerVisitNotifier
         foreach ($this->workers($workerIds) as $worker) {
             $this->tell($worker, 'Visit cancelled: '.$this->when($activity->schedule_from), 'The customer cancelled this visit. It is off your schedule.', $activity, $person,
                 "Visit cancelled: {$person->name}, {$this->when($activity->schedule_from)}. It is off your schedule.", false);
+            // Still opens: the visit page shows it as Cancelled.
+            $this->bell($worker, 'cancelled', 'Visit cancelled: '.$this->when($activity->schedule_from), $activity, $person, true);
         }
 
-        $this->admins('Visit cancelled: '.$this->when($activity->schedule_from), 'A visit was cancelled.', $activity, $person, $workerIds);
+        $this->admins('Visit cancelled: '.$this->when($activity->schedule_from), 'A visit was cancelled.', $activity, $person, $workerIds, [], 'cancelled');
     }
 
     private function workers(array $ids)
@@ -100,16 +111,33 @@ final class WorkerVisitNotifier
         }
     }
 
-    /** One email to every admin about this change. */
-    private function admins(string $subject, string $intro, $activity, Person $person, array $workerIds, array $oldWorkerIds = []): void
+    /** The bell in Krayin for a worker's own login (none when the worker has no login). */
+    private function bell(Worker $worker, string $kind, string $title, $activity, Person $person, bool $stillTheirs, $dayOf = null): void
     {
-        if (! config('automation.visits.admin_email', true)) {
+        if (! $worker->user_id) {
             return;
         }
 
+        // A visit moved to someone else isn't theirs to open: their Day page for the old date instead.
+        $link = $stillTheirs ? null : route('admin.my_work.index', ['date' => \Carbon\Carbon::parse($dayOf ?? $activity->schedule_from)->format('Y-m-d')], false);
+
+        Notifications::send([$worker->user_id], $kind, $title, $person->name.$this->addressPart($activity), (int) $activity->id, $link);
+    }
+
+    /** The bell for staff (every visit) and one email to every admin about this change. */
+    private function admins(string $subject, string $intro, $activity, Person $person, array $workerIds, array $oldWorkerIds = [], string $kind = 'booked'): void
+    {
         $names = fn (array $ids) => Worker::query()->whereIn('id', array_filter(array_map('intval', $ids)))->pluck('name')->implode(', ');
         $worker = $names($workerIds) ?: 'not assigned';
         $before = $oldWorkerIds && $names($oldWorkerIds) !== $names($workerIds) ? ' (was '.($names($oldWorkerIds) ?: 'not assigned').')' : '';
+
+        // Staff who are also the visit's worker already got their own notification.
+        $alreadyTold = Notifications::workerUserIds([...$workerIds, ...$oldWorkerIds]);
+        Notifications::send(array_diff(Notifications::staffUserIds(), $alreadyTold), $kind, $subject, "{$person->name} · {$worker}{$before}", (int) $activity->id);
+
+        if (! config('automation.visits.admin_email', true)) {
+            return;
+        }
 
         VisitThread::emailAdmins($subject.' ('.$person->name.')', implode("\n", [
             $intro,

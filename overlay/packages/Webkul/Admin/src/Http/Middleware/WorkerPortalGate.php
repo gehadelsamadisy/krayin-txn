@@ -24,6 +24,7 @@ class WorkerPortalGate
     /** Admin routes a worker may still open (login, logout, own account, password reset). */
     private const OPEN = [
         'admin.my_work.*',
+        'admin.notifications.*',
         'admin.session.*',
         'admin.user.account.*',
         'admin.forgot_password.*',

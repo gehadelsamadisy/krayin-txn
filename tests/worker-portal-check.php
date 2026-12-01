@@ -414,6 +414,39 @@ try {
     config(['automation.visits.worker_sms' => false]);
     $notifier->cancelled($activityA, $personA, [$workerA->id]);
     $check('... "Text the worker" off -> no text', $twilioTo()->count() === $before + 1);
+
+    // The bell: notifications inside Krayin.
+    $bellOf = fn (int $userId) => DB::table('txn_notifications')->where('user_id', $userId)->orderBy('id')->get();
+    $workerBell = $bellOf($workerUser->id);
+    $adminBell = $bellOf($admin->id);
+    $check('Bell: the worker is told about their new and cancelled visit, and "problem handled"', $workerBell->where('kind', 'booked')->where('activity_id', $visitA)->isNotEmpty()
+        && $workerBell->where('kind', 'cancelled')->where('activity_id', $visitA)->isNotEmpty() && $workerBell->where('kind', 'handled')->isNotEmpty(), $workerBell->pluck('kind')->implode(','));
+    $check('... staff are told about every visit and the "Can\'t finish" report', $adminBell->where('kind', 'booked')->isNotEmpty() && $adminBell->where('kind', 'cancelled')->isNotEmpty()
+        && $adminBell->where('kind', 'problem')->isNotEmpty() && $adminBell->where('kind', 'handled')->isEmpty(), $adminBell->pluck('kind')->implode(','));
+    $check('... the worker does not get the staff copies (no "Can\'t finish" notice of their own report)', $workerBell->where('kind', 'problem')->isEmpty());
+    $notifier->rescheduled($activityA, $personA, [$workerA->id], [$workerB->id], $activityA->schedule_from);
+    $removed = $bellOf($workerUser->id)->where('kind', 'removed')->last();
+    $check('Visit moved to another worker -> the old worker is told "removed", linking to their Day page', $removed && str_contains((string) $removed->link, '/my-work?date='), json_encode($removed));
+    $check('Admin top bar shows the bell with the unread number', str_contains($body($call('GET', route('admin.workers_chat.index', [], false))), 'id="txn-bell-btn"'));
+    $adminOpen = $call('GET', route('admin.notifications.open', $adminBell->where('kind', 'cancelled')->last()->id, false));
+    $check('Staff open a notification -> the appointment page, marked read', str_contains((string) $adminOpen->headers->get('Location'), '/appointments/'.$visitA)
+        && DB::table('txn_notifications')->where('id', $adminBell->where('kind', 'cancelled')->last()->id)->value('read_at') !== null, (string) $adminOpen->headers->get('Location'));
+    $check('Bell drop-down lists them', str_contains($body($call('GET', route('admin.notifications.list', [], false))), 'Visit cancelled'));
+    $check('... a worker\'s notification can\'t be opened by someone else (404)', $isError($call('GET', route('admin.notifications.open', $workerBell->first()->id, false)), 404));
+    $as($workerUser->fresh());
+    $workerPage = $call('GET', route('admin.notifications.index', [], false));
+    $check('Worker: My work bell page with their notifications', $workerPage->getStatusCode() === 200 && str_contains($body($workerPage), 'Visit cancelled') && str_contains($body($workerPage), 'mw-bar-bell'), 'HTTP '.$workerPage->getStatusCode());
+    $cancelledOpen = $call('GET', route('admin.notifications.open', $workerBell->where('kind', 'cancelled')->last()->id, false));
+    $check('... a cancelled visit opens their visit page (it shows Cancelled)', str_contains((string) $cancelledOpen->headers->get('Location'), '/my-work/visits/'.$visitA), (string) $cancelledOpen->headers->get('Location'));
+    $removedOpen = $call('GET', route('admin.notifications.open', $removed->id, false));
+    $check('... "removed from your schedule" opens their Day page, not the visit', str_contains((string) $removedOpen->headers->get('Location'), '/my-work?date='), (string) $removedOpen->headers->get('Location'));
+    $call('POST', route('admin.notifications.read_all', [], false));
+    $check('... Mark all read', DB::table('txn_notifications')->where('user_id', $workerUser->id)->whereNull('read_at')->doesntExist());
+    config(['automation.visits.in_app' => false]);
+    $countBefore = DB::table('txn_notifications')->count();
+    $notifier->booked($activityA, $personA, [$workerA->id]);
+    $check('"Notifications in Krayin" off -> none created', DB::table('txn_notifications')->count() === $countBefore);
+    config(['automation.visits.in_app' => true]);
     @unlink($pngPath);
     @unlink($txtPath);
 

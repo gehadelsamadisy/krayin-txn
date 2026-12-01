@@ -374,6 +374,7 @@ final class TxnSettings
             'automation.visits.chat_admin_email' => ['automation', 'bool', 'Email the admins when a worker writes in the Workers chat or reports a problem', []],
             'automation.visits.live_chat' => ['automation', 'bool', 'Show new chat messages live', []],
             'automation.visits.chat_worker_sms' => ['automation', 'bool', 'Text the worker when an admin answers in the Workers chat', []],
+            'automation.visits.in_app' => ['automation', 'bool', 'Notifications in Krayin (the bell)', []],
             'automation.visits.message_popups' => ['automation', 'bool', 'Keep the unread message counts up to date on every page', []],
             'automation.visits.popup_check_seconds' => ['automation', 'int', 'Check for new messages every (seconds)', ['min' => 5, 'max' => 300]],
             'automation.visits.photo_max_mb' => ['automation', 'int', 'Largest photo (MB)', ['min' => 1, 'max' => 25]],

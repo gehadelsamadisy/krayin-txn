@@ -102,6 +102,17 @@
         </div>
         @endunless
         
+        <!-- TXN: the bell, notifications inside Krayin (visits booked / moved / cancelled, "Can't finish").
+             The list loads when it opens; the number is kept up to date with the unread counts (layouts/index). -->
+        @php($txnBellCount = \Webkul\Admin\Support\Portal\Notifications::unreadCount((int) auth()->guard('user')->id()))
+        <div class="txn-bell" v-pre>
+            <button type="button" class="txn-head-icon txn-bell-btn" id="txn-bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" title="Notifications">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                <span class="txn-bell-count" id="txn-bell-count" @if (! $txnBellCount) hidden @endif>{{ $txnBellCount > 99 ? '99+' : $txnBellCount }}</span>
+            </button>
+            <div class="txn-bell-panel" id="txn-bell-panel" data-url="{{ route('admin.notifications.list') }}" hidden></div>
+        </div>
+
         <!-- Admin profile -->
         <x-admin::dropdown position="bottom-{{ in_array(app()->getLocale(), ['fa', 'ar']) ? 'left' : 'right' }}">
             <x-slot:toggle>

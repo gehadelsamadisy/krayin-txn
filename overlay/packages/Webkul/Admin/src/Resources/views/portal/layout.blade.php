@@ -6,6 +6,7 @@
     $user = auth()->guard('user')->user();
     $chatWorker = $user ? \Webkul\Admin\Models\Worker::forUser($user) : null;
     $chatUnread = $chatWorker ? \Webkul\Admin\Support\Portal\WorkerChat::unreadForWorker($chatWorker->id) : 0;
+    $bellUnread = $user ? \Webkul\Admin\Support\Portal\Notifications::unreadCount((int) $user->id) : 0;
 @endphp
 <!doctype html>
 <html lang="en">
@@ -22,6 +23,13 @@
 <body class="mw-body">
     <header class="mw-bar">
         <a class="mw-brand" href="{{ route('admin.my_work.index') }}">{{ $company }}</a>
+        @if ($user)
+            {{-- The bell: new, moved and cancelled visits (NotificationController). --}}
+            <a href="{{ route('admin.notifications.index') }}" class="mw-bar-chat mw-bar-bell" aria-label="Notifications" title="Notifications" @if (request()->routeIs('admin.notifications.*')) aria-current="page" @endif>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                <span class="mw-bar-count" id="mw-bell-count" @if (! $bellUnread) hidden @endif>{{ $bellUnread > 99 ? '99+' : $bellUnread }}</span>
+            </a>
+        @endif
         @if ($chatWorker)
             <a href="{{ route('admin.my_work.chat') }}" class="mw-bar-chat" @if (request()->routeIs('admin.my_work.chat')) aria-current="page" @endif>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -69,6 +77,11 @@
                         if (badge) {
                             badge.textContent = data.count > 99 ? '99+' : String(data.count);
                             badge.hidden = ! data.count;
+                        }
+                        const bell = document.getElementById('mw-bell-count');
+                        if (bell && data.notifications !== undefined) {
+                            bell.textContent = data.notifications > 99 ? '99+' : String(data.notifications);
+                            bell.hidden = ! data.notifications;
                         }
                     } catch (error) {
                         // No signal for a moment: the next check catches up.

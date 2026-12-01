@@ -78,6 +78,11 @@ return [
         'message_popups' => true,
         'popup_check_seconds' => 10,
 
+        // The bell in the top bar (admins, office staff and workers): visits booked,
+        // moved and cancelled, "Can't finish" and "problem handled". Texts and
+        // emails still go out as set above (Support\Portal\Notifications).
+        'in_app' => true,
+
         // Photos from the visit page: per photo (MB) and per visit.
         'photo_max_mb' => 10,
         'photo_max_count' => 20,
