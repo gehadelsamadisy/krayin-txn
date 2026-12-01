@@ -180,7 +180,7 @@ try {
 
     $dayPage = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('Day page opens', $dayPage->getStatusCode() === 200 && str_contains($body($dayPage), 'My work'), 'HTTP '.$dayPage->getStatusCode());
-    $check('... shows the own visit with phone, Maps link and notes', str_contains($body($dayPage), 'Portal Customer One') && str_contains($body($dayPage), 'tel:7135550111') && str_contains($body($dayPage), 'google.com/maps/search') && str_contains($body($dayPage), 'Gate code: 1234'));
+    $check('... shows the own visit with phone, Maps link and notes', str_contains($body($dayPage), 'Portal Customer One') && str_contains($body($dayPage), 'tel:7135550111') && str_contains($body($dayPage), 'google.com/maps/dir/?api=1&amp;destination=') && str_contains($body($dayPage), 'Gate code: 1234'));
     $check('... not the other worker\'s customer', ! str_contains($body($dayPage), '555-0222') && ! str_contains($body($dayPage), 'Portal Customer Two'));
     $check('... the cancelled visit shows as Cancelled', str_contains($body($dayPage), 'Cancelled'));
 
