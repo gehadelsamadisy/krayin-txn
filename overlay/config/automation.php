@@ -71,9 +71,10 @@ return [
         'live_chat' => true,
         'stream_seconds' => 120,
 
-        // New-message popups on every page (admins: Workers chat, Yelp, SMS, Mail;
-        // workers: the office's answers) + the sidebar counts. One tiny request
-        // every N seconds while the tab is in front (UnreadController).
+        // Unread counts kept up to date on every page, no popups (admins: sidebar
+        // Workers chat, Yelp, SMS, Mail; workers: the Chat button). One tiny
+        // request every N seconds while the tab is in front (UnreadController).
+        // (Key names kept from the first version so saved settings still apply.)
         'message_popups' => true,
         'popup_check_seconds' => 10,
 

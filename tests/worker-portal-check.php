@@ -349,7 +349,7 @@ try {
         && str_contains($body($adminPage), 'geo:29.750000,-95.360000') && ! str_contains($body($adminPage), 'Running 10 minutes late.'), 'HTTP '.$adminPage->getStatusCode());
     $check('Admin opens a worker photo', $call('GET', route('admin.appointments.photos.show', $photoRows->first()->id, false))->getStatusCode() === 200);
     $unread = json_decode($body($call('GET', route('admin.txn.unread', [], false))), true) ?: [];
-    $check('New-message popup: unread worker messages counted, with who wrote (before the admin opens the chat)', (data_get($unread, 'sections.workers_chat.count') ?? 0) >= 1 && data_get($unread, 'sections.workers_chat.latest.who') === 'Portal Check Alice'
+    $check('Sidebar count: unread worker messages counted, with who wrote (before the admin opens the chat)', (data_get($unread, 'sections.workers_chat.count') ?? 0) >= 1 && data_get($unread, 'sections.workers_chat.latest.who') === 'Portal Check Alice'
         && array_key_exists('yelp', $unread['sections'] ?? []) && array_key_exists('sms', $unread['sections'] ?? []) && array_key_exists('mail', $unread['sections'] ?? []), json_encode($unread));
     $adminSchedule = $call('GET', route('admin.contacts.workers.schedule', ['worker' => $workerA->id, 'date' => $day], false));
     $check('Workers Schedules (admin) still the same: timetable, Book / Block time, visit opens the appointment page', $adminSchedule->getStatusCode() === 200 && str_contains($body($adminSchedule), 'ws-calendar') && str_contains($body($adminSchedule), 'Block time')

@@ -239,7 +239,7 @@
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_admin_email', 'help' => 'A worker\'s message or "Can\'t finish" report. Answer in the sidebar\'s Workers chat.'])
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.chat_worker_sms', 'help' => 'Your answer, with a link to the worker\'s chat in My work.'])
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.live_chat', 'help' => 'On the Workers chat page and the worker\'s chat page, new messages appear without reloading. Off: reload by hand.'])
-                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.message_popups', 'help' => 'On every page: a popup with who wrote, plus a red count in the sidebar (Workers chat, Yelp messages, SMS messages, Mail) or on the worker\'s Chat button. Each person only sees the sections their role can open.'])
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.message_popups', 'help' => 'The red numbers in the sidebar (Workers chat, Yelp messages, SMS messages, Mail) and on the worker\'s Chat button update by themselves (no popups). Off: they update when a page is opened. Each person only sees the sections their role can open.'])
 
                     <div class="tc-grid">
                         @foreach (['automation.visits.popup_check_seconds', 'automation.visits.photo_max_mb', 'automation.visits.photo_max_count'] as $key)
