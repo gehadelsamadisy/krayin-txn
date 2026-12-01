@@ -257,6 +257,8 @@ try {
     $twilioTo = fn () => Http::recorded()->filter(fn ($pair) => str_contains($pair[0]->url(), 'api.twilio.com'))->map(fn ($pair) => $pair[0]->data()['To'] ?? '')->values();
     $msgs = fn (int $id) => DB::table('txn_visit_messages')->where('activity_id', $id)->orderBy('id')->get();
 
+    // The visit was marked done above (a done visit shows "Undo" instead of the two buttons).
+    $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 0]);
     $page = $call('GET', route('admin.my_work.visits.show', $visitA, false));
     $check('Visit page (new look): own frame without Krayin\'s menus, Mark done / Can\'t finish / Photos / Chat', $page->getStatusCode() === 200
         && str_contains($body($page), 'class="mw-bar"') && ! str_contains($body($page), 'admin.leads.index')
