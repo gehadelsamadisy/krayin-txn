@@ -144,6 +144,14 @@
                         @lang('admin::app.layouts.my-account')
                     </a>
 
+                    <!-- TXN: the user's own sidebar order and hidden items -->
+                    <a
+                        class="cursor-pointer px-5 py-2 text-base text-gray-800 hover:bg-gray-100 dark:text-white dark:hover:bg-gray-950"
+                        href="{{ route('admin.sidebar.edit') }}"
+                    >
+                        Customize sidebar
+                    </a>
+
                     <!--Admin logout-->
                     <x-admin::form
                         method="DELETE"

@@ -341,12 +341,32 @@
 
                 window.txnWorkersChatBadge = (n) => { counts.workers_chat = Number(n) || 0; paint('workers_chat'); };
 
+                // "Customize sidebar" at the bottom of the sidebar, styled like its items (also in the profile menu).
+                const addCustomizeLink = () => {
+                    const url = @json(route('admin.sidebar.edit'));
+                    const sample = Array.from(document.querySelectorAll('a[href]')).find((link) => link.querySelector('p') && ! link.closest('.tc, [v-pre]') && link.closest('nav'));
+                    const nav = sample?.closest('nav');
+                    if (! nav || nav.querySelector('.txn-sidebar-customize')) return;
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.className = sample.className + ' txn-sidebar-customize';
+                    link.style.opacity = '.7';
+                    link.title = 'Customize sidebar: your own order, hide what you don\'t use';
+                    const icon = document.createElement('span');
+                    icon.className = 'icon-settings text-2xl';
+                    const label = document.createElement('p');
+                    label.className = sample.querySelector('p').className;
+                    label.textContent = 'Customize sidebar';
+                    link.append(icon, label);
+                    nav.appendChild(link);
+                };
+
                 let timer = null;
                 const schedule = () => { clearTimeout(timer); if (LIVE && ! document.hidden) timer = setTimeout(async () => { await check(); schedule(); }, EVERY); };
                 document.addEventListener('visibilitychange', () => { if (! document.hidden) { check(); } schedule(); });
 
                 // Vue re-renders the page when it mounts on "load"; start after that.
-                window.addEventListener('load', () => setTimeout(() => { check(); schedule(); }, 0));
+                window.addEventListener('load', () => setTimeout(() => { addCustomizeLink(); check(); schedule(); }, 0));
             })();
         </script>
     @endif

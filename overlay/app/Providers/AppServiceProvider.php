@@ -74,6 +74,9 @@ class AppServiceProvider extends ServiceProvider
         // My work: workers land on their portal and stay in it (WorkerPortalGate).
         $this->app['router']->pushMiddlewareToGroup('web', \Webkul\Admin\Http\Middleware\WorkerPortalGate::class);
 
+        // Each user's own sidebar order and hidden items (Customize sidebar page).
+        $this->app['router']->pushMiddlewareToGroup('web', \Webkul\Admin\Http\Middleware\ApplyUserSidebar::class);
+
         Mail::extend('graph', fn () => new GraphTransport(
             config('graph_mail.tenant_id'),
             config('graph_mail.client_id'),

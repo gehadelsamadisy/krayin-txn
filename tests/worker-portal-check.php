@@ -354,6 +354,28 @@ try {
     $adminSchedule = $call('GET', route('admin.contacts.workers.schedule', ['worker' => $workerA->id, 'date' => $day], false));
     $check('Workers Schedules (admin) still the same: timetable, Book / Block time, visit opens the appointment page', $adminSchedule->getStatusCode() === 200 && str_contains($body($adminSchedule), 'ws-calendar') && str_contains($body($adminSchedule), 'Block time')
         && str_contains($body($adminSchedule), route('admin.appointments.show', $visitA, false)), 'HTTP '.$adminSchedule->getStatusCode());
+    // Customize sidebar: each user's own order and hidden items.
+    $menuBefore = config('menu.admin');
+    $sample = [['key' => 'dashboard', 'sort' => 1], ['key' => 'leads', 'sort' => 2], ['key' => 'mail', 'sort' => 3], ['key' => 'mail.inbox', 'sort' => 1], ['key' => 'quotes', 'sort' => 4], ['key' => 'settings', 'sort' => 5], ['key' => 'brand_new', 'sort' => 2.5]];
+    $applied = collect(\Webkul\Admin\Support\Portal\UserSidebar::apply($sample, ['order' => ['quotes', 'settings', 'dashboard', 'leads', 'mail'], 'hidden' => ['mail', 'settings']]));
+    $sorted = $applied->filter(fn ($i) => ! str_contains($i['key'], '.'))->sortBy('sort')->pluck('key')->values()->all();
+    $check('Sidebar order: the user\'s order, a new item keeps its standard slot, hidden items gone with their sub-items, Settings never hidden', $sorted === ['quotes', 'settings', 'brand_new', 'dashboard', 'leads'] && ! $applied->contains('key', 'mail.inbox'), json_encode($sorted));
+    $sbPage = $call('GET', route('admin.sidebar.edit', [], false));
+    $check('Customize sidebar page opens with the items and the Settings switch locked', $sbPage->getStatusCode() === 200 && str_contains($body($sbPage), 'data-key="workers_chat"') && str_contains($body($sbPage), 'Always shown'), 'HTTP '.$sbPage->getStatusCode());
+    $allKeys = array_column(\Webkul\Admin\Support\Portal\UserSidebar::items(), 'key');
+    $newOrder = array_values(array_unique(array_merge(['workers_chat'], $allKeys)));
+    $call('PUT', route('admin.sidebar.update', [], false), ['order' => $newOrder, 'shown' => array_values(array_diff($allKeys, ['quotes', 'settings']))]);
+    $prefs = \Webkul\Admin\Support\Portal\UserSidebar::prefs($admin->id);
+    $check('Save: own order and hidden items stored; Settings stays shown even when switched off', ($prefs['order'][0] ?? null) === 'workers_chat' && in_array('quotes', $prefs['hidden'], true) && ! in_array('settings', $prefs['hidden'], true), json_encode($prefs));
+    $call('GET', route('admin.workers_chat.index', [], false));
+    $menuNow = collect(config('menu.admin'));
+    $check('... applied to the menu on the next page: Workers chat first, Quotes gone', $menuNow->where('key', 'workers_chat')->first()['sort'] === 1 && ! $menuNow->contains('key', 'quotes'));
+    $check('... another user\'s sidebar is not touched', \Webkul\Admin\Support\Portal\UserSidebar::prefs($workerUser->id) === ['order' => [], 'hidden' => []]);
+    $check('... a hidden page still opens', $call('GET', route('admin.quotes.index', [], false))->getStatusCode() === 200);
+    $call('DELETE', route('admin.sidebar.reset', [], false));
+    $check('Reset to standard -> nothing stored', \Webkul\Admin\Support\Portal\UserSidebar::prefs($admin->id) === ['order' => [], 'hidden' => []]);
+    config(['menu.admin' => $menuBefore]);
+
     $check('Header: Workers Schedules, Workers Routes and Sync Cal.com buttons with their text', str_contains($body($adminSchedule), 'Workers Schedules') && str_contains($body($adminSchedule), 'Workers Routes') && str_contains($body($adminSchedule), 'Sync Cal.com'));
     $check('Sidebar: "Workers chat" item for admins', collect(config('menu.admin'))->contains(fn ($item) => $item['key'] === 'workers_chat') && bouncer()->hasPermission('workers_chat'));
     $wc = $call('GET', route('admin.workers_chat.index', ['worker' => $workerA->id], false));

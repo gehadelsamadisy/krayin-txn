@@ -158,5 +158,14 @@ Route::prefix('contacts')->group(function () {
     Route::get('unread', [\Webkul\Admin\Http\Controllers\Contact\UnreadController::class, 'index'])->name('admin.txn.unread');
 });
 
+// TXN: Customize sidebar, each user their own order and hidden items (no permission needed: own sidebar only).
+Route::controller(\Webkul\Admin\Http\Controllers\SidebarController::class)->prefix('sidebar')->group(function () {
+    Route::get('', 'edit')->name('admin.sidebar.edit');
+
+    Route::put('', 'update')->name('admin.sidebar.update');
+
+    Route::delete('', 'reset')->name('admin.sidebar.reset');
+});
+
 // TXN: My work (worker portal) + worker login accounts.
 require __DIR__.'/portal-routes.php';
