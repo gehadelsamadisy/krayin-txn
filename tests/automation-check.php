@@ -308,7 +308,7 @@ try {
     $chatLead = $makeYelpLead('Gutter repair', $person, 'autochk-chat-1');
     $triage->check($chatLead, true);
     $chatSent = $events('link_sent', $chatLead)->first();
-    $chatUrl = DB::table('calcom_booking_links')->where('lead_id', $chatLead->id)->value('booking_url');
+    $chatUrl = DB::table('txn_follow_ups')->where('lead_id', $chatLead->id)->value('booking_url');
     $check('Yelp lead -> booking link in the Yelp chat (with the link), NOT emailed',
         $chatPosts('autochk-chat-1')->count() === 1 && $chatUrl && str_contains($chatPosts('autochk-chat-1')[0], (string) $chatUrl) && $mails()->count() === $mailsBefore,
         json_encode(['posts' => $chatPosts('autochk-chat-1'), 'mails' => $mails()->count() - $mailsBefore]));
