@@ -284,31 +284,137 @@
 
     @stack('scripts')
 
-    {{-- TXN: unread worker messages on the sidebar's "Workers chat" item (counted when the page loads;
-         the Workers chat page itself updates live and calls window.txnWorkersChatBadge). --}}
-    @if (auth()->guard('user')->check() && bouncer()->hasPermission('workers_chat'))
+    {{-- TXN: new messages on every page. Red counts on the sidebar's Workers chat, Yelp messages,
+         SMS messages and Mail items, and a popup (who wrote + Open) when a new one arrives.
+         One small request (UnreadController) every N seconds while the tab is in front; only the
+         sections this user's role may open. Settings > TXN Settings > Automation > Field visits.
+         The Workers chat page also calls window.txnWorkersChatBadge(n) when it updates live. --}}
+    @if (auth()->guard('user')->check() && ! \Webkul\Admin\Support\Portal\WorkerPortal::isPortalOnly(auth()->guard('user')->user()))
+        @php
+            $txnSections = [
+                'workers_chat' => ['label' => 'Workers chat', 'title' => 'New message from a worker', 'url' => route('admin.workers_chat.index'), 'match' => '/contacts/workers-chat'],
+                'yelp' => ['label' => 'Yelp messages', 'title' => 'New Yelp message', 'url' => route('admin.leads.yelp_messages'), 'match' => '/leads/yelp-messages'],
+                'sms' => ['label' => 'SMS messages', 'title' => 'New text message', 'url' => route('admin.leads.sms_messages'), 'match' => '/leads/sms-messages'],
+                'mail' => ['label' => 'Mail', 'title' => 'New email', 'url' => route('admin.mail.index', ['route' => 'inbox']), 'match' => '/mail'],
+            ];
+        @endphp
+        <style>
+            .txn-unread-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #d1453b; color: #fff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+            .txn-unread-badge.is-new { animation: txn-badge-pulse 1s ease-out 3; }
+            @keyframes txn-badge-pulse { 0% { box-shadow: 0 0 0 0 rgba(209, 69, 59, .6); } 100% { box-shadow: 0 0 0 10px rgba(209, 69, 59, 0); } }
+            .txn-toasts { position: fixed; right: 20px; bottom: 20px; z-index: 10050; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 40px)); }
+            .txn-toast { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 14px 16px; border-radius: 12px; background: #fff; color: #111827; border: 1px solid #e5e7eb; border-left: 4px solid #0e90d9; box-shadow: 0 10px 30px rgba(17, 24, 39, .18); font: 14px/1.4 Inter, system-ui, sans-serif; animation: txn-toast-in .25s ease-out; }
+            .dark .txn-toast { background: #111827; color: #f3f4f6; border-color: #374151; border-left-color: #38bdf8; }
+            .txn-toast-main { flex: 1; min-width: 0; }
+            .txn-toast-main strong { display: block; font-size: 14px; }
+            .txn-toast-main span { display: block; color: #6b7280; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .dark .txn-toast-main span { color: #9ca3af; }
+            .txn-toast-open { flex: none; align-self: center; padding: 6px 12px; border-radius: 8px; background: #0e90d9; color: #fff !important; font-weight: 600; font-size: 13px; text-decoration: none; }
+            .txn-toast-close { flex: none; border: 0; background: none; color: #9ca3af; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
+            @keyframes txn-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+            @media (prefers-reduced-motion: reduce) { .txn-toast, .txn-unread-badge.is-new { animation: none; } }
+        </style>
         <script>
             (() => {
-                let count = {{ (int) \Webkul\Admin\Support\Portal\WorkerChat::unreadForAdmins() }};
+                const SECTIONS = @json($txnSections);
+                const URL_UNREAD = @json(route('admin.txn.unread'));
+                const POPUPS = @json((bool) config('automation.visits.message_popups', true));
+                const EVERY = Math.max(5, Number(@json((int) config('automation.visits.popup_check_seconds', 10))) || 10) * 1000;
+                const SEEN_KEY = 'txn-unread-seen';
+                const counts = {};
 
-                const paint = () => {
-                    document.querySelectorAll('a[href*="/contacts/workers-chat"]').forEach((link) => {
-                        if (link.closest('.wc-page')) return;
-                        let badge = link.querySelector('.txn-wc-badge');
+                const onPage = (key) => window.location.pathname.includes(SECTIONS[key].match);
+
+                // Sidebar items only (they have a <p> label; page toolbars and chat lists keep their own counts).
+                const linksFor = (key) => Array.from(document.querySelectorAll('a[href]')).filter((link) => {
+                    const path = new URL(link.href, window.location.href).pathname;
+                    const hit = key === 'mail' ? /\/mail(\/inbox)?\/?$/.test(path) : path.endsWith(SECTIONS[key].match);
+                    return hit && link.querySelector('p') && ! link.closest('.tc, .wc-page, [v-pre]');
+                });
+
+                const paint = (key, fresh) => {
+                    const count = counts[key] || 0;
+                    linksFor(key).forEach((link) => {
+                        let badge = link.querySelector('.txn-unread-badge');
                         if (! badge) {
                             badge = document.createElement('span');
-                            badge.className = 'txn-wc-badge';
-                            badge.style.cssText = 'margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#d1453b;color:#fff;font:700 12px/20px system-ui,sans-serif;text-align:center;';
-                            (link.querySelector('p') || link).appendChild(badge);
+                            badge.className = 'txn-unread-badge';
+                            link.querySelector('p').appendChild(badge);
+                            link.querySelector('p').style.display = 'flex';
+                            link.querySelector('p').style.alignItems = 'center';
+                            link.querySelector('p').style.gap = '8px';
+                            link.querySelector('p').style.flex = '1';
                         }
                         badge.textContent = count > 99 ? '99+' : String(count);
                         badge.hidden = count === 0;
+                        if (fresh) { badge.classList.remove('is-new'); void badge.offsetWidth; badge.classList.add('is-new'); }
                     });
                 };
 
-                window.txnWorkersChatBadge = (n) => { count = Number(n) || 0; paint(); };
-                // Vue re-renders the page when it mounts on "load"; paint after that.
-                window.addEventListener('load', () => setTimeout(paint, 0));
+                const toast = (key, latest) => {
+                    let box = document.querySelector('.txn-toasts');
+                    if (! box) { box = document.createElement('div'); box.className = 'txn-toasts'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+                    box.querySelectorAll(`[data-section="${key}"]`).forEach((old) => old.remove());
+
+                    const item = document.createElement('div');
+                    item.className = 'txn-toast';
+                    item.dataset.section = key;
+                    const main = document.createElement('div');
+                    main.className = 'txn-toast-main';
+                    const title = document.createElement('strong');
+                    title.textContent = SECTIONS[key].title + (latest.who ? ': ' + latest.who : '');
+                    const text = document.createElement('span');
+                    text.textContent = latest.text || '';
+                    main.append(title, text);
+                    const open = document.createElement('a');
+                    open.className = 'txn-toast-open';
+                    open.href = SECTIONS[key].url;
+                    open.textContent = 'Open';
+                    const close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'txn-toast-close';
+                    close.setAttribute('aria-label', 'Close');
+                    close.textContent = '×';
+                    close.addEventListener('click', () => item.remove());
+                    item.append(main, open, close);
+                    box.appendChild(item);
+                    setTimeout(() => item.remove(), 15000);
+                };
+
+                const seen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); } catch (e) { return {}; } };
+
+                const check = async () => {
+                    try {
+                        const response = await fetch(URL_UNREAD, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' });
+                        if (! response.ok) return;
+                        const data = await response.json();
+                        const remembered = seen();
+
+                        Object.entries(data.sections || {}).forEach(([key, section]) => {
+                            if (! SECTIONS[key]) return;
+                            const latest = section.latest;
+                            const isNew = !! latest && section.count > 0 && remembered[key] !== latest.id;
+                            counts[key] = section.count;
+                            paint(key, isNew);
+                            // Each message pops up once (also across pages and tabs), never on its own page.
+                            if (isNew && POPUPS && ! onPage(key)) toast(key, latest);
+                            if (latest) remembered[key] = latest.id;
+                        });
+
+                        localStorage.setItem(SEEN_KEY, JSON.stringify(remembered));
+                    } catch (error) {
+                        // Offline for a moment: the next check catches up.
+                    }
+                };
+
+                window.txnWorkersChatBadge = (n) => { counts.workers_chat = Number(n) || 0; paint('workers_chat', false); };
+
+                let timer = null;
+                const schedule = () => { clearTimeout(timer); if (POPUPS && ! document.hidden) timer = setTimeout(async () => { await check(); schedule(); }, EVERY); };
+                document.addEventListener('visibilitychange', () => { if (! document.hidden) { check(); } schedule(); });
+
+                // Vue re-renders the page when it mounts on "load"; start after that.
+                window.addEventListener('load', () => setTimeout(() => { check(); schedule(); }, 0));
             })();
         </script>
     @endif

@@ -282,6 +282,16 @@ try {
     $dayMaps = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('Day list: Maps button with the coordinates', str_contains($body($dayMaps), 'geo:29.750000,-95.360000'));
 
+    // Full schedule: the office's timetable, own visits only, no admin actions.
+    $full = $call('GET', route('admin.my_work.schedule', ['date' => $day], false));
+    $fullHtml = $body($full);
+    $check('Full schedule: the same timetable as Workers Schedules, with the worker\'s visit (opens their visit page)', $full->getStatusCode() === 200 && str_contains($fullHtml, 'ws-calendar') && str_contains($fullHtml, 'Full schedule')
+        && str_contains($fullHtml, route('admin.my_work.visits.show', $visitA, false)), 'HTTP '.$full->getStatusCode());
+    $check('... not another worker\'s visit', ! str_contains($fullHtml, route('admin.my_work.visits.show', $visitB, false)));
+    $check('... Route buttons open My work > Route', str_contains($fullHtml, route('admin.my_work.route', ['date' => $day], false)) && ! str_contains($fullHtml, '/contacts/workers/routes'));
+    $check('... no admin actions (Book, Block time, Edit worker, open times)', ! str_contains($fullHtml, 'Book appointment') && ! str_contains($fullHtml, 'Block time') && ! str_contains($fullHtml, 'Edit worker') && ! str_contains($fullHtml, 'ws-open'));
+    $check('... a "Full schedule" tab on the other My work pages', str_contains($body($dayMaps), route('admin.my_work.schedule', ['date' => $day], false)) || str_contains($body($dayMaps), route('admin.my_work.schedule', [], false)));
+
     // Workers chat: one conversation per worker.
     $call('POST', route('admin.my_work.chat.send', [], false), ['body' => 'Running 10 minutes late.']);
     $first = $chatOf($workerA->id)->first();
@@ -338,11 +348,19 @@ try {
         && str_contains($body($adminPage), route('admin.appointments.photos.show', $photoRows->first()->id, false)) && str_contains($body($adminPage), 'Open chat with Portal Check Alice')
         && str_contains($body($adminPage), 'geo:29.750000,-95.360000') && ! str_contains($body($adminPage), 'Running 10 minutes late.'), 'HTTP '.$adminPage->getStatusCode());
     $check('Admin opens a worker photo', $call('GET', route('admin.appointments.photos.show', $photoRows->first()->id, false))->getStatusCode() === 200);
+    $unread = json_decode($body($call('GET', route('admin.txn.unread', [], false))), true) ?: [];
+    $check('New-message popup: unread worker messages counted, with who wrote (before the admin opens the chat)', (data_get($unread, 'sections.workers_chat.count') ?? 0) >= 1 && data_get($unread, 'sections.workers_chat.latest.who') === 'Portal Check Alice'
+        && array_key_exists('yelp', $unread['sections'] ?? []) && array_key_exists('sms', $unread['sections'] ?? []) && array_key_exists('mail', $unread['sections'] ?? []), json_encode($unread));
+    $adminSchedule = $call('GET', route('admin.contacts.workers.schedule', ['worker' => $workerA->id, 'date' => $day], false));
+    $check('Workers Schedules (admin) still the same: timetable, Book / Block time, visit opens the appointment page', $adminSchedule->getStatusCode() === 200 && str_contains($body($adminSchedule), 'ws-calendar') && str_contains($body($adminSchedule), 'Block time')
+        && str_contains($body($adminSchedule), route('admin.appointments.show', $visitA, false)), 'HTTP '.$adminSchedule->getStatusCode());
+    $check('Header: Workers Schedules, Workers Routes and Sync Cal.com buttons with their text', str_contains($body($adminSchedule), 'Workers Schedules') && str_contains($body($adminSchedule), 'Workers Routes') && str_contains($body($adminSchedule), 'Sync Cal.com'));
     $check('Sidebar: "Workers chat" item for admins', collect(config('menu.admin'))->contains(fn ($item) => $item['key'] === 'workers_chat') && bouncer()->hasPermission('workers_chat'));
     $wc = $call('GET', route('admin.workers_chat.index', ['worker' => $workerA->id], false));
     $check('Workers chat page: the worker in the list, their conversation with the problem and a link to the visit', $wc->getStatusCode() === 200 && str_contains($body($wc), 'Portal Check Alice')
         && str_contains($body($wc), 'Running 10 minutes late.') && str_contains($body($wc), 'Knocked and called twice.') && str_contains($body($wc), route('admin.appointments.show', $visitA, false)), 'HTTP '.$wc->getStatusCode());
     $check('... opening it marks the worker\'s messages read', $chatOf($workerA->id)->where('sender', 'worker')->whereNull('read_by_admin_at')->isEmpty());
+    $check('... the chat fits the screen (typing box always visible)', str_contains($body($wc), 'wc-grid txn-fit') && str_contains($body($wc), 'txn-fit-grow'));
     $adminStream = $streamed($call('GET', route('admin.workers_chat.stream', [], false)));
     $check('... its live connection answers', str_contains($adminStream, 'event: ready') && str_contains($adminStream, 'event: bye'), substr($adminStream, 0, 200));
     $call('POST', route('admin.workers_chat.send', $workerA->id, false), ['body' => 'OK, try again at 3 PM.']);
@@ -354,6 +372,8 @@ try {
 
     // Mark done closes an open problem.
     $as($workerUser);
+    $workerUnread = json_decode($body($call('GET', route('admin.my_work.chat.unread', [], false))), true) ?: [];
+    $check('Worker\'s popup: the office\'s answer counted, with its text', ($workerUnread['count'] ?? 0) >= 1 && str_contains((string) data_get($workerUnread, 'latest.text'), 'try again at 3 PM'), json_encode($workerUnread));
     $call('POST', route('admin.my_work.visits.problem', $visitA, false), ['reason' => 'Customer not home']);
     $call('GET', route('admin.my_work.chat', [], false));
     $check('Worker opening the chat marks the office\'s answers read', $chatOf($workerA->id)->where('sender', 'admin')->whereNull('read_by_worker_at')->isEmpty());

@@ -205,16 +205,27 @@ class WorkerController extends Controller
      */
     public function schedule(Request $request, Worker $worker): View
     {
-        $timezone = config('slot_finder.timezone');
-
         $validated = $request->validate([
             'date' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
+        return view('admin::contacts.workers.schedule', $this->scheduleData($worker, $validated['date'] ?? null) + [
+            'workers' => Worker::query()->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    /**
+     * One worker's week for the timetable (contacts/workers/partials/timetable): the admin
+     * Workers Schedules page and the worker's own My work > Full schedule show the same data.
+     */
+    public function scheduleData(Worker $worker, ?string $date): array
+    {
+        $timezone = config('slot_finder.timezone');
+
         $now = CarbonImmutable::now($timezone);
         $today = $now->startOfDay();
-        $day = filled($validated['date'] ?? null)
-            ? CarbonImmutable::createFromFormat('!Y-m-d', $validated['date'], $timezone)
+        $day = filled($date)
+            ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $timezone)
             : $today;
         $weekStart = $day->startOfWeek(CarbonImmutable::MONDAY);
 
@@ -310,9 +321,8 @@ class WorkerController extends Controller
             }
         }
 
-        return view('admin::contacts.workers.schedule', [
+        return [
             'worker' => $worker,
-            'workers' => Worker::query()->orderBy('name')->get(['id', 'name']),
             'weekStart' => $weekStart,
             'today' => $today,
             'now' => $now,
@@ -320,7 +330,7 @@ class WorkerController extends Controller
             'usesDefaultHours' => ! $worker->work_hours,
             'gridStart' => $gridStart,
             'gridEnd' => $gridEnd,
-        ]);
+        ];
     }
 
     public function createBooking(Request $request, Worker $worker): View

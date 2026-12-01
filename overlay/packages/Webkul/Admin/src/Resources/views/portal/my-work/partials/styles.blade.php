@@ -48,8 +48,8 @@
     .mw-title { font-size: 26px; font-weight: 750; line-height: 1.15; margin: 0; letter-spacing: -.01em; }
     .mw-summary { margin: 4px 0 0; color: var(--muted); }
     .mw-summary strong { color: var(--ink); }
-    .mw-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-    .mw-tabs a { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 9px; font-weight: 650; color: var(--muted); text-decoration: none; }
+    .mw-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+    .mw-tabs a { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.15; padding: 0 4px; min-height: 44px; border-radius: 9px; font-weight: 650; color: var(--muted); text-decoration: none; }
     .mw-tabs a[aria-current="page"] { background: var(--accent); color: #fff; }
     .mw-daynav { display: flex; align-items: center; gap: 8px; }
     .mw-daynav > a, .mw-daynav > label { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-weight: 650; text-decoration: none; }
@@ -154,7 +154,8 @@
 
     /* Chat with the office */
     .mw-chat { display: flex; flex-direction: column; gap: 10px; }
-    .mw-msg { max-width: 85%; padding: 10px 12px; border-radius: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+    .mw-msg { max-width: 85%; padding: 10px 12px; border-radius: 14px; overflow-wrap: anywhere; }
+    .mw-msg-body { display: block; white-space: pre-line; }
     .mw-msg small { display: block; font-size: 12px; opacity: .8; margin-bottom: 2px; }
     .mw-msg.is-office { align-self: flex-start; background: var(--bg); border-bottom-left-radius: 4px; }
     .mw-msg.is-me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
@@ -178,7 +179,7 @@
         .mw { padding: 24px 20px 64px; }
         .mw-head { flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; }
         .mw-head > .mw-head-text { flex: 1 1 260px; }
-        .mw-tabs { flex: 0 0 300px; }
+        .mw-tabs { flex: 0 0 420px; }
         .mw-daynav { flex: 1 1 100%; }
         .mw-map { height: 440px; }
         .mw-stopline { grid-template-columns: 72px 18px minmax(0, 1fr); }

@@ -6,6 +6,7 @@
     </x-slot>
 
     @include('admin::settings.txn.partials.tc-styles')
+    @include('admin::partials.fit-screen')
 
     @pushOnce('styles')
         <style>
@@ -86,7 +87,7 @@
                 <span>{{ $error }}</span>
             </div>
         @else
-            <div class="tc yc-inbox">
+            <div class="tc yc-inbox txn-fit">
                 @if ($newChat)
                 {{-- New chat: pick a Yelp lead in Krayin (YelpMessagesController::yelpLeads) --}}
                 <section class="tc-card is-plain">
@@ -101,7 +102,7 @@
                         </form>
                         <p class="tc-help" style="margin: 0;">Yelp leads in Krayin only: Yelp chat works with Yelp customers. Angi customers are reached by email and text.</p>
                     </div>
-                    <div class="yc-list">
+                    <div class="yc-list txn-fit-grow">
                         @forelse ($picker as $row)
                             <a href="{{ route('admin.leads.yelp_messages', ['chat' => $row->source_lead_id]) }}" class="yc-item">
                                 <div class="yc-item-main">
@@ -135,7 +136,7 @@
                             @endforeach
                         </div>
                     </div>
-                    <div class="yc-list" id="yc-conversations">
+                    <div class="yc-list txn-fit-grow" id="yc-conversations">
                         @forelse ($conversations as $row)
                             @php $us = \Webkul\Admin\Support\Contact\YelpMessageStore::fromBusiness($row->user_type); @endphp
                             <a href="{{ $chatUrl($row->source_lead_id) }}" class="yc-item {{ $current && $current->source_lead_id === $row->source_lead_id ? 'is-current' : '' }}">
@@ -179,9 +180,9 @@
                                 @endif
                             </div>
                         </div>
-                        <div class="tc-body">
-                            <div id="yc-thread-wrap">
-                                @include('admin::leads.yelp-chat-thread', ['thread' => $thread, 'height' => '560px'])
+                        <div class="tc-body txn-fit-col">
+                            <div id="yc-thread-wrap" class="txn-fit-col">
+                                @include('admin::leads.yelp-chat-thread', ['thread' => $thread, 'height' => '560px', 'fit' => true])
                             </div>
                             @include('admin::leads.yelp-reply-box', ['chat' => $current->source_lead_id])
                         </div>

@@ -71,6 +71,12 @@ return [
         'live_chat' => true,
         'stream_seconds' => 120,
 
+        // New-message popups on every page (admins: Workers chat, Yelp, SMS, Mail;
+        // workers: the office's answers) + the sidebar counts. One tiny request
+        // every N seconds while the tab is in front (UnreadController).
+        'message_popups' => true,
+        'popup_check_seconds' => 10,
+
         // Photos from the visit page: per photo (MB) and per visit.
         'photo_max_mb' => 10,
         'photo_max_count' => 20,

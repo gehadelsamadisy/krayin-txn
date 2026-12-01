@@ -33,7 +33,7 @@
 
 @php $tzLabel = \Webkul\Admin\Support\Contact\TxnSettings::timezoneLabel(); @endphp
 
-<div class="yc-thread" style="max-height: {{ $height ?? '520px' }};">
+<div class="yc-thread{{ ! empty($fit) ? ' txn-fit-grow' : '' }}" style="max-height: {{ $height ?? '520px' }};">
     @forelse ($thread->reverse() as $m)
         @php
             $us = \Webkul\Admin\Support\Contact\YelpMessageStore::fromBusiness($m->user_type);

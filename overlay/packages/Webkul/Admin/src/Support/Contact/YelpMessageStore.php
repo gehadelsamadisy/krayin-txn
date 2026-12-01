@@ -313,6 +313,18 @@ final class YelpMessageStore
         }
     }
 
+    /** The newest unread customer message (id, user_name, text, source_lead_id) for the new-message popup; null when none or unreachable. */
+    public function latestUnread(): ?object
+    {
+        try {
+            return $this->table()->whereNull('read_at')->orderByDesc('id')->limit(50)
+                ->get(['id', 'source_lead_id', 'user_name', 'user_type', 'text'])
+                ->reject(fn ($m) => self::fromBusiness($m->user_type))->first();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /** Krayin leads for Yelp lead ids: source_lead_id => Lead (with person). */
     public static function leadsFor(iterable $sourceLeadIds): Collection
     {

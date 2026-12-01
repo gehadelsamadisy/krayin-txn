@@ -142,7 +142,7 @@ return [
         // these keys (Support\Portal\WorkerPortal::PERMISSIONS).
         'key' => 'my_work',
         'name' => 'My work',
-        'route' => ['admin.my_work.index', 'admin.my_work.week', 'admin.my_work.route', 'admin.my_work.chat', 'admin.my_work.chat.send', 'admin.my_work.chat.stream'],
+        'route' => ['admin.my_work.index', 'admin.my_work.week', 'admin.my_work.route', 'admin.my_work.schedule', 'admin.my_work.chat', 'admin.my_work.chat.send', 'admin.my_work.chat.stream', 'admin.my_work.chat.unread'],
         'sort' => 2.6,
     ], [
         'key' => 'my_work.visits',

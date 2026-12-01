@@ -18,12 +18,18 @@ Route::controller(MyWorkController::class)->prefix('my-work')->group(function ()
 
     Route::get('route', 'route')->name('admin.my_work.route');
 
+    // The week as the office's timetable (Workers Schedules), own visits only.
+    Route::get('schedule', 'schedule')->name('admin.my_work.schedule');
+
     // Workers chat: one conversation with the office (button in the top bar).
     Route::get('chat', 'chat')->name('admin.my_work.chat');
 
     Route::post('chat', 'chatSend')->name('admin.my_work.chat.send');
 
     Route::get('chat/stream', 'chatStream')->name('admin.my_work.chat.stream');
+
+    // Unread office messages: the Chat button's count + the new-message popup.
+    Route::get('chat/unread', 'chatUnread')->name('admin.my_work.chat.unread');
 
     Route::get('visits/{id}', 'show')->whereNumber('id')->name('admin.my_work.visits.show');
 

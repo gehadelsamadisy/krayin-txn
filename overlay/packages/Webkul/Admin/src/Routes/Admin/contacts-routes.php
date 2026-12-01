@@ -153,6 +153,9 @@ Route::prefix('contacts')->group(function () {
 
         Route::post('{worker}', 'send')->whereNumber('worker')->name('admin.workers_chat.send');
     });
+
+    // Unread messages for the sidebar badges + new-message popup (every admin page; per-section permissions inside).
+    Route::get('unread', [\Webkul\Admin\Http\Controllers\Contact\UnreadController::class, 'index'])->name('admin.txn.unread');
 });
 
 // TXN: My work (worker portal) + worker login accounts.

@@ -7,6 +7,7 @@
     </x-slot>
 
     @include('admin::settings.txn.partials.tc-styles')
+    @include('admin::partials.fit-screen')
 
     @php
         $tz = config('slot_finder.timezone');
@@ -31,8 +32,8 @@
             <p class="wc-flash" role="status">{{ session('success') }}</p>
         @endif
 
-        <div class="wc-grid">
-            <nav class="tc-card is-plain wc-list" id="wc-list" aria-label="Workers">
+        <div class="wc-grid txn-fit">
+            <nav class="tc-card is-plain wc-list txn-fit-grow" id="wc-list" aria-label="Workers">
                 @forelse ($conversations as $row)
                     @php $w = $row['worker']; @endphp
                     <a href="{{ route('admin.workers_chat.index', ['worker' => $w->id]) }}" @class(['wc-person', 'is-chosen' => $chosen && $chosen->id === $w->id]) @if ($chosen && $chosen->id === $w->id) aria-current="true" @endif>
@@ -62,10 +63,10 @@
                         <span>{{ $chosen->phone ?: 'No phone: answers can\'t be texted' }}</span>
                     </header>
 
-                    <div class="wc-messages" id="wc-messages">
+                    <div class="wc-messages txn-fit-grow" id="wc-messages" data-fit-bottom>
                         @forelse ($messages as $msg)
                             <div @class(['wc-msg', 'is-worker' => $msg->sender === 'worker', 'is-problem' => $msg->kind === 'problem', 'is-resolved' => $msg->kind === 'resolved'])>
-                                <small>{{ $msg->sender_name }}, {{ $at($msg->created_at) }}</small>{{ $msg->body }}
+                                <small>{{ $msg->sender_name }}, {{ $at($msg->created_at) }}</small><span class="wc-body">{{ $msg->body }}</span>
                                 @if ($msg->activity_id)
                                     <a href="{{ route('admin.appointments.show', $msg->activity_id) }}">Open the visit</a>
                                 @endif
@@ -112,13 +113,14 @@
             .tc .wc-thread-head { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-bottom: 1px solid var(--tc-line); }
             .tc .wc-thread-head span { color: var(--tc-muted); font-size: 12px; }
             .tc .wc-messages { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 16px; max-height: 58vh; overflow: auto; }
-            .tc .wc-msg { max-width: 78%; align-self: flex-end; padding: 9px 12px; border-radius: 12px; border-bottom-right-radius: 4px; background: var(--tc-brand-soft); white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; }
-            .tc .wc-msg small { display: block; color: var(--tc-muted); font-size: 11.5px; margin-bottom: 2px; white-space: normal; }
+            .tc .wc-msg { max-width: 78%; align-self: flex-end; padding: 9px 12px; border-radius: 12px; border-bottom-right-radius: 4px; background: var(--tc-brand-soft); overflow-wrap: anywhere; font-size: 14px; }
+            .tc .wc-msg small { display: block; color: var(--tc-muted); font-size: 11.5px; margin-bottom: 2px; }
+            .tc .wc-body { display: block; white-space: pre-line; }
             .tc .wc-msg a { display: inline-block; margin-top: 4px; color: var(--tc-brand); font-weight: 600; font-size: 13px; }
             .tc .wc-msg.is-worker { align-self: flex-start; background: var(--tc-band); border-bottom-right-radius: 12px; border-bottom-left-radius: 4px; }
             .tc .wc-msg.is-problem { background: var(--tc-warn-soft); border: 1px solid var(--tc-warn); }
             .tc .wc-msg.is-resolved { align-self: center; background: var(--tc-ok-soft); color: var(--tc-ok); text-align: center; }
-            .tc .wc-reply { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; padding: 12px 16px 16px; border-top: 1px solid var(--tc-line); }
+            .tc .wc-reply { flex: none; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; padding: 12px 16px 16px; border-top: 1px solid var(--tc-line); }
             .tc .wc-reply textarea { width: 100%; }
             .tc .wc-error { margin: 0; color: var(--tc-bad); font-size: 13px; }
             .tc .wc-empty { margin: 0; padding: 16px; color: var(--tc-muted); font-size: 13px; }

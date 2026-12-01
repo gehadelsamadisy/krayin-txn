@@ -114,6 +114,32 @@ class MyWorkController extends Controller
     }
 
     /** My work > Chat: the worker's one conversation with the office. */
+    /**
+     * My work > Full schedule: the worker's week as the same timetable the office sees on
+     * Workers Schedules (WorkerController::scheduleData), their own visits only.
+     */
+    public function schedule(Request $request): View
+    {
+        if (! $worker = $this->worker()) {
+            return $this->notLinked();
+        }
+
+        $validated = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        return view('admin::portal.my-work.schedule', app(\Webkul\Admin\Http\Controllers\Contact\WorkerController::class)->scheduleData($worker, $validated['date'] ?? null));
+    }
+
+    /** My work: unread office messages for the Chat button and the new-message popup (asked every few seconds). */
+    public function chatUnread(): \Illuminate\Http\JsonResponse
+    {
+        $worker = $this->worker();
+
+        return response()->json($worker ? \Webkul\Admin\Support\Portal\UnreadCounts::forWorker($worker->id) : ['count' => 0, 'latest' => null])
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function chat(Request $request): View
     {
         if (! $worker = $this->worker()) {

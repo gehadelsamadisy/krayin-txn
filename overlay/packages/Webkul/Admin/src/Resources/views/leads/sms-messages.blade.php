@@ -6,6 +6,7 @@
     </x-slot>
 
     @include('admin::settings.txn.partials.tc-styles')
+    @include('admin::partials.fit-screen')
 
     @pushOnce('styles')
         <style>
@@ -104,7 +105,7 @@
                 <span>The SMS table is not set up yet: run the migrations (deploy.sh does this).</span>
             </div>
         @else
-            <div class="tc yc-inbox">
+            <div class="tc yc-inbox txn-fit">
                 {{-- Conversations --}}
                 <section class="tc-card is-plain">
                     <div class="tc-body" style="gap: 10px;">
@@ -118,7 +119,7 @@
                             @endforeach
                         </div>
                     </div>
-                    <div class="yc-list">
+                    <div class="yc-list txn-fit-grow">
                         @forelse ($conversations as $row)
                             <a href="{{ $chatUrl($row->customer_number) }}" class="yc-item {{ $current && $current->customer_number === $row->customer_number ? 'is-current' : '' }}">
                                 <div class="yc-item-main">
@@ -160,7 +161,7 @@
                                 @endif
                             </div>
                         </div>
-                        <div class="tc-body">
+                        <div class="tc-body txn-fit-col">
                             @if ($current->needs_staff)
                                 <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'alert', 'size' => 15])
                                     <span><strong>Needs staff:</strong> this number is on {{ $staffContacts->count() }} contacts
@@ -168,7 +169,7 @@
                                 </p>
                             @endif
 
-                            <div class="yc-thread">
+                            <div class="yc-thread txn-fit-grow">
                                 @forelse ($thread->reverse() as $m)
                                     @php $us = $m->direction === 'out'; @endphp
                                     <div class="yc-row {{ $us ? 'is-us' : '' }} {{ ! $us && ! $m->read_at ? 'is-new' : '' }}">

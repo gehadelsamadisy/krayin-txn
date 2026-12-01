@@ -374,6 +374,8 @@ final class TxnSettings
             'automation.visits.chat_admin_email' => ['automation', 'bool', 'Email the admins when a worker writes in the Workers chat or reports a problem', []],
             'automation.visits.live_chat' => ['automation', 'bool', 'Show new chat messages live', []],
             'automation.visits.chat_worker_sms' => ['automation', 'bool', 'Text the worker when an admin answers in the Workers chat', []],
+            'automation.visits.message_popups' => ['automation', 'bool', 'Popup and sidebar count when a new message arrives', []],
+            'automation.visits.popup_check_seconds' => ['automation', 'int', 'Check for new messages every (seconds)', ['min' => 5, 'max' => 300]],
             'automation.visits.photo_max_mb' => ['automation', 'int', 'Largest photo (MB)', ['min' => 1, 'max' => 25]],
             'automation.visits.photo_max_count' => ['automation', 'int', 'Photos per visit', ['min' => 1, 'max' => 100]],
             'automation.visits.problem_reasons' => ['automation', 'longtext', '"Can\'t finish" reasons (one per line)', ['required' => true, 'max' => 1000]],

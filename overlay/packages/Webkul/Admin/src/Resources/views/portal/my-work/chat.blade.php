@@ -5,6 +5,7 @@
 @section('title', 'Chat with the office')
 
 @section('content')
+    @include('admin::partials.fit-screen')
     @php
         $at = fn ($value) => $value ? \Carbon\Carbon::parse($value)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') : '';
     @endphp
@@ -17,12 +18,12 @@
             </div>
         </div>
 
-        <section class="mw-panel mw-section">
-            <div class="mw-chat" id="mw-messages" aria-live="polite">
+        <section class="mw-panel mw-section txn-fit is-column" data-fit-mobile>
+            <div class="mw-chat txn-fit-grow" id="mw-messages" aria-live="polite" data-fit-bottom>
                 @forelse ($messages as $msg)
                     @php $mine = $msg->sender === 'worker'; @endphp
                     <div @class(['mw-msg', 'is-me' => $mine, 'is-office' => ! $mine, 'is-problem' => $msg->kind === 'problem', 'is-resolved' => $msg->kind === 'resolved'])>
-                        <small>{{ $mine ? 'You' : $msg->sender_name }}, {{ $at($msg->created_at) }}</small>{{ $msg->body }}
+                        <small>{{ $mine ? 'You' : $msg->sender_name }}, {{ $at($msg->created_at) }}</small><span class="mw-msg-body">{{ $msg->body }}</span>
                         @if ($msg->activity_id)
                             <a href="{{ route('admin.my_work.visits.show', $msg->activity_id) }}" class="mw-msg-link">Open the visit</a>
                         @endif
@@ -49,7 +50,8 @@
             const root = document.getElementById('mw-chat-page');
             if (! root) return;
 
-            const scrollDown = () => window.scrollTo({ top: document.body.scrollHeight });
+            // Newest message in view: inside the chat box once it fits the screen, else the page bottom.
+            const scrollDown = () => { const box = document.getElementById('mw-messages'); if (box && box.closest('.is-fitted')) { box.scrollTop = box.scrollHeight; } else { window.scrollTo({ top: document.body.scrollHeight }); } };
             scrollDown();
 
             // Fetch this page and swap in the messages (a half-typed message stays).
