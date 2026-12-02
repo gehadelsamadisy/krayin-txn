@@ -121,7 +121,7 @@ try {
         'link' => ['Choose a time for your free estimate | TXN Home Services', "{$me}. Thank you for reaching out about your gutter project. We have these times open for your free, no-obligation estimate:", $closing, $times, $url],
         'reminder' => ['Still looking for a time for your free estimate? | TXN Home Services', "{$me}, following up on your gutter request. We'd still be happy to schedule your free, no-obligation estimate. These times are open:", $closing, $times, $url],
         'reminder (no times)' => ['Still looking for a time for your free estimate? | TXN Home Services', "{$me}, following up on your gutter request. We'd still be happy to schedule your free, no-obligation estimate; just {$callText} and we'll find a time that works for you.", '', [], null],
-        'final' => ['Checking in about your estimate | TXN Home Services', "{$me}, checking in one last time about your gutter request. If you still need help, just {$callText} and we'll get your free, no-obligation estimate scheduled.", '', [], null],
+        'final' => ['Checking in about your estimate | TXN Home Services', "{$me}, checking in about your gutter request. No problem if the times we sent didn't work. Just reply to this message anytime and we'll send you new times for your free, no-obligation estimate, or {$callText}.", '', [], null],
     ];
 
     foreach ($expected as $label => [$subject, $intro, $close, $slots, $link]) {

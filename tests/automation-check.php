@@ -532,7 +532,7 @@ try {
     $check('Automation screen opens', $auto->getStatusCode() === 200 && str_contains($auto->getContent(), 'Email engine') && str_contains($auto->getContent(), 'Cal.com webhook'), 'HTTP '.$auto->getStatusCode());
     $html = $auto->getContent();
     $check('Each switch shows its own title (not a leftover list label)',
-        str_contains($html, 'Reminder email') && str_contains($html, 'Final email') && str_contains($html, 'Mark Lost after the last follow-up')
+        str_contains($html, 'Reminder email') && str_contains($html, 'Final email') && str_contains($html, 'Move unbooked leads to Monthly emails')
         && str_contains($html, 'Text the booking link') && str_contains($html, 'Reminder text')
         && substr_count($html, 'Roof report first') <= 3, substr_count($html, 'Roof report first').' x "Roof report first"');
     $log = $page(route('admin.leads.event_log', ['from' => '2020-01-01'], false));
