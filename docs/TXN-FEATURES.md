@@ -660,7 +660,7 @@ link was emailed:
 
 | When (no booking) | What happens |
 | --- | --- |
-| 24h | Reminder email: the link's times that are still at least 3h away; if none, a fresh link with newly suggested times; if no time can be found, "reply to this email" |
+| 24h | Reminder: a **new booking link with 3 freshly picked times**; the sent link is shut off (its Cal.com event type and schedule are deleted, so the URL no longer opens; `LinkRenewer`, setting "New link with fresh times in the reminder", on by default). If no new link can be made: the sent link's times still at least 3h away and still free; if none, "reply to this email" |
 | 72h | Final email: "if you still need help, reply here" (no times) |
 | 96h | Lead Contacted → Lost, lost reason "No reply to follow-ups" |
 
@@ -669,9 +669,16 @@ sent, so an unsynced booking counts), when the lead is no longer in
 Contacted (booking synced, or staff moved it), or when a newer link is sent.
 Each email is a note on the contact and lead. Emails use the booking-link
 template (`BookingEmail`, kinds link / reminder / final) and the email guard.
-Nothing runs automatically yet: `php artisan txn:follow-ups` sends what is
-due, `--dry-run` shows it without sending or changing anything. SMS
-follow-ups come with Twilio.
+Scheduled steps are sent at their times by the queue (`MessageScheduler`);
+`php artisan txn:follow-ups` handles the ones not on the schedule
+(`--dry-run` shows it without sending or changing anything).
+
+**Taken hours close everywhere** (`LinkSlotCloser`, on `txn.booking.changed`
+and on a Krayin-only move): when a worker is booked, that hour is taken off
+every other open booking link that offers it with that worker (event
+`slot_closed`). A Cal.com booking made on a shut-off link, or for a worker who
+already has a visit then, is flagged (event `booking_conflict`, staff event
+"A booking came in on an old link or for a busy worker").
 
 ### TXN Settings (Settings > TXN Settings)
 
@@ -859,7 +866,21 @@ Krayin's SMTP settings must also be capable of sending mail. If sending fails
 after Cal.com creates the event, the link is shown on the Person page for
 manual copying.
 
-### AI reply booking (customer answers the offered times by Yelp, email or text)
+### AI replies (customer writes by Yelp, email or text)
+
+**Since 2026-12-02 the AI only sends times.** A customer who writes before
+being offered times gets times and a link (`offerFirstTimes`); any message
+asking for times (intent `wants_times`: "when are you available?", "none of
+these work", "sorry I was busy") gets a **new link with fresh times**, the
+older link is shut off (`LinkRenewer`) and the follow-up cycle starts again
+from the new link. Everything else (a chosen time, details, questions,
+reschedule/cancel, anything unclear) goes to Leads > AI reviews, where an
+admin can still book a chosen time (Approve). **AI guard** (Safety,
+`txn.guard_ai_booking`, on by default): the AI sends nothing except to the
+test contacts (`calcom.test_person_ids`); every message goes to AI reviews
+with what the AI would have sent. The AI no longer books, asks for details or
+counts rounds (`max_rounds` / `max_detail_asks` are unused). The description
+below is the earlier behaviour, kept for reference.
 
 Instead of clicking the booking link, a customer can answer "the second one",
 "Tuesday at 11 works" or "none of these work" on Yelp, by email or by text.

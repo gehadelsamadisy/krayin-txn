@@ -94,6 +94,9 @@ class AppServiceProvider extends ServiceProvider
         // booking syncs; a failure is logged there and never breaks them.
         Event::listen('txn.lead.checked', fn ($lead, $result) => app(\Webkul\Admin\Support\Automation\EmailEngine::class)->leadChecked($lead, $result));
         Event::listen('txn.booking.changed', fn ($event, $activity, $person, $lead, $summary, $isNew = false) => app(\Webkul\Admin\Support\Automation\EmailEngine::class)->bookingChanged($event, $activity, $person, $lead, $summary, (bool) $isNew));
+        // A worker was booked: that hour comes off every other open booking link,
+        // and a booking on a shut-off link or for a busy worker is flagged to staff.
+        Event::listen('txn.booking.changed', fn ($event, $activity) => app(\Webkul\Admin\Support\Contact\LinkSlotCloser::class)->forActivity($activity, (string) $event));
 
         // Follow-up schedule: a lead that leaves Contacted (any stage move,
         // by staff, the board or automation) or is deleted loses its pending

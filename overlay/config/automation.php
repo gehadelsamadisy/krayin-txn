@@ -40,7 +40,7 @@ return [
     'staff' => [
         'enabled' => false,
         'recipients' => [],
-        'events' => ['needs_review', 'out_of_area', 'no_times', 'send_failed', 'booking_cancelled', 'marked_lost'],
+        'events' => ['needs_review', 'out_of_area', 'no_times', 'send_failed', 'booking_cancelled', 'marked_lost', 'booking_conflict'],
     ],
 
     // Cal.com webhook (POST /txn/calcom-webhook): bookings arrive at once.
@@ -149,13 +149,12 @@ return [
         'public_url' => env('SMS_INBOUND_PUBLIC_URL'),
     ],
 
-    // AI reply booking (Support\Ai\ReplyBookingEngine): a customer's reply
-    // (Yelp, email, text) to the offered times is read by an AI that only
-    // classifies it (which offered time, "none work", details given). It never
-    // writes to the customer: every answer is a template below. Runs while
-    // the master switch and this switch are on. The AI booking guard (Safety,
-    // txn.guard_ai_booking) decides whether a booking is made at once or
-    // waits for an admin on Leads > AI reviews.
+    // AI replies (Support\Ai\ReplyBookingEngine): a customer's message (Yelp,
+    // email, text) is read by an AI that only classifies it. The AI only ever
+    // sends times (template first_times / new_times, with a new booking link);
+    // everything else waits for a person on Leads > AI reviews. Runs while the
+    // master switch and this switch are on. AI guard (Safety,
+    // txn.guard_ai_booking): on = the AI sends nothing except to the test contacts.
     'ai' => [
         'enabled' => false,
         'provider' => env('AI_PROVIDER', 'openai'),      // openai | anthropic
@@ -167,8 +166,8 @@ return [
         'min_confidence' => 0.8,     // below this: admin review
         'daily_limit_per_lead' => 5, // AI calls per lead per day; more: admin review
         'max_chars' => 500,          // only the start of a message is read
-        'max_rounds' => 3,           // sets of times offered in all (3 x 3 = 9 times)
-        'max_detail_asks' => 2,      // times Krayin asks for missing details
+        'max_rounds' => 3,           // not used since 2026-12-02 (asking for times is always answered)
+        'max_detail_asks' => 2,      // not used since 2026-12-02 (the AI no longer asks for details)
 
         // Customer messages. Placeholders: {first_name} {time} {times}
         // {fields} {link} {company} {rep_name} {rep_cell}.
@@ -180,7 +179,7 @@ return [
         'templates' => [
             'first_times' => 'Hi {first_name}, thanks for reaching out to {company}! We can come {times}. Reply with the number that works for you, or pick a time here: {link}',
             'confirmed' => 'Thanks {first_name}! You are booked for {time}. You will get a confirmation email from us shortly. - {company}',
-            'new_times' => 'No problem, {first_name}. Here are other times we can come: {times}. Just reply with the one that works for you. - {company}',
+            'new_times' => 'No problem, {first_name}. Here are the times we can come: {times}. Reply with the number that works for you, or pick a time here: {link} - {company}',
             'ask_details' => 'Great, {time} works! To confirm the visit, please reply with your {fields}. - {company}',
         ],
         // Per service category {category: {kind: text}} (Support\Contact\ServiceTemplates;

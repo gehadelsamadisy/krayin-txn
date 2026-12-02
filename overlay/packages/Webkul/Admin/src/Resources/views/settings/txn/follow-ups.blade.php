@@ -4,7 +4,7 @@
 
     @php
         $hours = [
-            'reminder_after_hours' => 'After the booking link was emailed, if the customer hasn\'t booked: a reminder with the times still open.',
+            'reminder_after_hours' => 'After the booking link was emailed, if the customer hasn\'t booked: a reminder with a new link and fresh times (or the times still open, if that is switched off below).',
             'final_after_hours' => 'After the booking link: a last "if you still need help, call or text us" email.',
             'lost_after_hours' => 'After the booking link: the lead is marked Lost (only leads still in Contacted).',
             'min_hours_before_slot' => 'The reminder leaves out times sooner than this, so the customer has time to book them.',
@@ -23,12 +23,12 @@
                 <div class="tc-body">
                     <div class="tc-steps" aria-hidden="true">
                         <div class="tc-step"><span class="tc-step-dot">0h</span><strong>Link sent</strong><span>booking link email</span></div>
-                        <div class="tc-step"><span class="tc-step-dot" data-step="reminder_after_hours"></span><strong>Reminder</strong><span>times still open</span></div>
+                        <div class="tc-step"><span class="tc-step-dot" data-step="reminder_after_hours"></span><strong>Reminder</strong><span>new link, fresh times</span></div>
                         <div class="tc-step"><span class="tc-step-dot" data-step="final_after_hours"></span><strong>Final email</strong><span>"call or text us"</span></div>
                         <div class="tc-step is-end"><span class="tc-step-dot" data-step="lost_after_hours"></span><strong>Lost</strong><span>lead closed</span></div>
                     </div>
 
-                    <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15]) Follow-ups are sent when someone runs them (the follow-ups command); nothing is sent automatically yet.</p>
+                    <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15]) Follow-ups are sent automatically at their times while the Email engine and each step are on (Automation). The reminder brings a new booking link with fresh times and shuts the earlier link off, unless that is switched off below.</p>
 
                     <div class="tc-grid">
                         @foreach ($hours as $name => $help)
@@ -43,6 +43,26 @@
                                 @include('admin::settings.txn.partials.field-meta', ['key' => $key])
                             </div>
                         @endforeach
+                    </div>
+                </div>
+            </section>
+
+            @php $newLinkOn = old('new_link_each_follow_up', ! empty($values['follow_ups.new_link_each_follow_up']) ? '1' : '0') === '1'; @endphp
+            <section class="tc-card is-plain">
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'link', 'title' => 'Fresh times in the reminder', 'text' => 'So a customer is never offered a time that was taken since the first link.'])
+                <div class="tc-body">
+                    <div class="tc-field" style="flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 14px;">
+                        <div style="min-width: 0;">
+                            <span class="tc-label">{{ $fields['follow_ups.new_link_each_follow_up'][2] }}</span>
+                            <p class="tc-help">On: the reminder picks 3 new times and sends a new booking link; the earlier link is shut off in Cal.com, so it no longer opens. Off: the reminder reuses the times still open (and still free) in the link already sent.</p>
+                            @include('admin::settings.txn.partials.field-meta', ['key' => 'follow_ups.new_link_each_follow_up'])
+                        </div>
+                        <input type="hidden" name="new_link_each_follow_up" value="0">
+                        <label class="tc-toggle is-plain" style="flex: 0 0 auto;">
+                            <input type="checkbox" name="new_link_each_follow_up" value="1" @checked($newLinkOn) @disabled(! $canEdit) aria-label="{{ $fields['follow_ups.new_link_each_follow_up'][2] }}">
+                            <span class="tc-toggle-track"></span>
+                            <span data-switch-text>{{ $newLinkOn ? 'On' : 'Off' }}</span>
+                        </label>
                     </div>
                 </div>
             </section>

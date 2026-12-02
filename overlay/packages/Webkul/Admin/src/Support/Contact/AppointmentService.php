@@ -256,6 +256,9 @@ final class AppointmentService
                 $this->workerMail->rescheduled($activity, $person, $oldWorkerIds, [$worker->id], $oldFrom);
             }
 
+            // The new hour comes off the other open booking links.
+            app(LinkSlotCloser::class)->forActivity($activity->fresh(), 'rescheduled');
+
             $this->record('booking_rescheduled', ($person ? PipelineEvents::name($person) : 'Visit').' moved by '.$this->staffName().' from '.$oldFrom->format('D M j, g:i A').' to '.$start->format('D M j, g:i A')." with {$worker->name}", $activity, $person, $lead);
         }
 

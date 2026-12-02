@@ -62,10 +62,10 @@
                 ],
                 'ai' => [
                     'guard' => 'txn.guard_ai_booking',
-                    'title' => 'AI booking from replies',
+                    'title' => 'AI replies',
                     'mark' => 'AI',
-                    'on' => 'When the AI understands which time a customer chose in a reply, nothing is booked: it waits on Leads > AI reviews until an admin approves it.',
-                    'off' => 'When the AI is sure which time a customer chose, it is booked in Cal.com at once and the customer gets the confirmation. Anything unclear still waits for an admin.',
+                    'on' => 'The AI sends nothing to customers. Every reply waits on Leads > AI reviews with what the AI would have sent. Only the test contacts (Cal.com test contacts) get the AI\'s answers, for testing.',
+                    'off' => 'The AI sends times to customers who ask for them (a new link with fresh times). Everything else still waits on Leads > AI reviews for a person.',
                     'lists' => [],
                     'options' => [],
                 ],
@@ -217,7 +217,7 @@
                         confirm: '',
                         initial: @json($initialGuards),
                         guards: @json($initialGuards),
-                        names: { email: 'email guard', sms: 'SMS guard', calcom: 'booking-link guard', yelp: 'Yelp reply guard', ai: 'AI booking guard' },
+                        names: { email: 'email guard', sms: 'SMS guard', calcom: 'booking-link guard', yelp: 'Yelp reply guard', ai: 'AI guard' },
                     };
                 },
 

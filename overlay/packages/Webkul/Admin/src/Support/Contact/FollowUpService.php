@@ -14,8 +14,10 @@ use Webkul\Lead\Models\Lead;
 /**
  * Follow-ups after a booking link is emailed (requirements §8, email only for
  * now; config/follow_ups.php). Per emailed link (table txn_follow_ups):
- *   24h  reminder: the link's still-open times, or a fresh link with new
- *        suggested times, or "call or text us" if no time can be offered
+ *   24h  reminder: a new link with freshly picked times, the sent link shut
+ *        off (LinkRenewer; follow_ups.new_link_each_follow_up). If no new link
+ *        can be made: the sent link's still-open, still-free times, or a fresh
+ *        link, or "call or text us" if no time can be offered
  *   72h  final: "if you still need help, call or text us"
  *   96h  the lead goes Contacted → Lost ("No reply to follow-ups")
  * A sequence stops when the customer books (checked in Cal.com before
@@ -221,13 +223,39 @@ final class FollowUpService
         $timezone = $link->timezone ?? config('slot_finder.timezone');
         $earliest = $now->addHours(config('follow_ups.min_hours_before_slot'));
         $url = $row->booking_url;
+        $slots = [];
+        $how = null;
 
-        // Times still open in the link already sent.
-        $slots = collect(array_keys(json_decode($link->slot_workers ?? '[]', true) ?: []))
-            ->filter(fn ($slot) => CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $timezone)->greaterThan($earliest))
-            ->values()
-            ->all();
-        $how = $slots ? count($slots).' still-open time(s) from the sent link' : null;
+        // A new link with freshly picked times; the sent link is shut off
+        // (LinkRenewer). If no new link can be made, the sent link's
+        // still-open times are used as before.
+        if (! $dryRun && LinkRenewer::enabled()) {
+            $renewed = app(LinkRenewer::class)->renew($person, $row->lead_id ? $leads->firstWhere('id', $row->lead_id) : ($leads->count() === 1 ? $leads->first() : null), '24h reminder');
+
+            if ($renewed['status'] === 'ok') {
+                [$url, $slots, $timezone] = [$renewed['url'], array_keys($renewed['times']), (string) config('slot_finder.timezone')];
+                $how = count($slots).' new time(s) in a new link (old link shut off)';
+
+                DB::table('txn_follow_ups')->where('id', $row->id)->update([
+                    'booking_url' => $url,
+                    'booking_link_id' => (int) $renewed['link_id'],
+                    'updated_at' => now(),
+                ]);
+            } else {
+                PipelineEvents::record('automation_skipped', 'No new link for '.PipelineEvents::name($person).'\'s reminder ('.($renewed['reason'] ?? $renewed['status']).'); the sent link\'s open times are used', ['status' => $renewed['status']], $leads->first(), $person);
+            }
+        }
+
+        // Times still open (and their worker still free) in the link already sent.
+        if (! $slots) {
+            $workers = json_decode($link->slot_workers ?? '[]', true) ?: [];
+            $slots = collect(array_keys($workers))
+                ->filter(fn ($slot) => CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $timezone)->greaterThan($earliest))
+                ->filter(fn ($slot) => app(WorkerAvailability::class)->slotFree((int) $workers[$slot], CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $timezone)))
+                ->values()
+                ->all();
+            $how = $slots ? count($slots).' still-open time(s) from the sent link' : null;
+        }
 
         // None left: a fresh link with newly suggested times.
         if (! $slots) {

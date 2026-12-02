@@ -1,8 +1,10 @@
 <?php
 
 /*
- * AI reply booking check (Support\Ai: ReplyClassifier, ReplyBookingEngine,
- * ReplyResponder; Leads > AI reviews; the AI booking guard).
+ * AI replies check (Support\Ai: ReplyClassifier, ReplyBookingEngine,
+ * ReplyResponder; Leads > AI reviews; the AI guard). Since 2026-12-02 the AI
+ * only sends times (first times, and a new link when a customer asks for
+ * times); everything else, a chosen time included, goes to AI reviews.
  *
  * Run inside the Krayin container, after the migrations:
  *   docker cp tests/ai-reply-check.php krayin:/var/www/laravel-crm/tests/
@@ -204,21 +206,21 @@ try {
     $check('A reply after booking is ignored (link booked)', $reviews($lead)->count() === 1);
 
     // -----------------------------------------------------------------
-    $section = 'Guard off: missing details, then booked on its own';
+    $section = 'Guard off: a chosen time still goes to a person';
     config(['txn.guard_ai_booking' => false]);
     [$person, $lead, $linkId] = $customer(null);
     $ai = [$pick(1)];
     $before = count($made);
+    $mailCount = $mails()->count();
     $reply($lead, $person, '9 am works');
-    $check('Phone missing: asks for it, nothing booked', count($made) === $before && $link($linkId)->ai_pending_slot === $times[0] && (int) $link($linkId)->ai_detail_asks === 1);
-    $check('The question names the phone number', str_contains($mails()->last()->getTextBody(), 'phone number'));
+    $check('A chosen time is not booked by the AI', count($made) === $before && ! $link($linkId)->ai_booked_at);
+    $check('... it waits in AI reviews with the time', $reviews($lead)->count() === 1 && $reviews($lead)[0]->kind === 'booking' && $reviews($lead)[0]->proposed_slot === $times[0]);
+    $check('... and nothing is sent to the customer (no details asked)', $mails()->count() === $mailCount);
 
     $ai = [['intent' => 'details', 'choice' => 0, 'confidence' => 0.9, 'fields' => [['key' => "txn_person_{$person->id}_phone", 'value' => '(713) 555-0122']]]];
     $reply($lead, $person, 'my cell is 713 555 0122');
-    $booked = end($made);
-    $check('Details given: the chosen time is booked', count($made) === $before + 1 && CarbonImmutable::parse($booked['start'])->setTimezone($tz)->format('Y-m-d\TH:i') === $times[0]);
-    $check('Phone sent to Cal.com in +1 form', ($booked['bookingFieldsResponses']["txn_person_{$person->id}_phone"] ?? null) === '+17135550122', json_encode($booked['bookingFieldsResponses']));
-    $check('No admin review needed', $reviews($lead)->isEmpty());
+    $check('Details sent: not booked, to AI reviews', count($made) === $before && $reviews($lead)->count() === 2);
+    config(['txn.guard_ai_booking' => true]);
 
     // -----------------------------------------------------------------
     $section = 'Problems always go to an admin';
@@ -235,12 +237,7 @@ try {
     $reply($lead, $person, 'how much does it cost?');
     $check('A question: review', str_contains((string) $reviews($lead)->last()?->reason, 'question'));
 
-    DB::table('calcom_booking_links')->where('id', $linkId)->update(['ai_round' => 3]);
-    $ai = [['intent' => 'decline', 'choice' => 0, 'confidence' => 0.95, 'fields' => []]];
-    $reply($lead, $person, 'none of these work');
-    $check('Declined after the last set of times: review', str_contains((string) $reviews($lead)->last()?->reason, 'all 3 sets'));
-
-    config(['automation.ai.daily_limit_per_lead' => 4]);
+    config(['automation.ai.daily_limit_per_lead' => 3]);
     $calls = Http::recorded()->filter(fn ($pair) => str_contains($pair[0]->url(), 'openai'))->count();
     $reply($lead, $person, 'hello?');
     $check('Daily limit: review without calling the AI', str_contains((string) $reviews($lead)->last()?->reason, 'Daily AI limit') && Http::recorded()->filter(fn ($pair) => str_contains($pair[0]->url(), 'openai'))->count() === $calls);
@@ -281,6 +278,33 @@ try {
     $check('... the numbered times and the link go back on the same channel', str_contains($answerText, '1)') && str_contains($answerText, 'https://cal.com/d/aicheck/first-times'), mb_substr($answerText, 0, 200));
     $check('... logged, and the lead moves to Contacted', DB::table('txn_events')->where('event', 'ai_new_times')->where('lead_id', $firstLead->id)->exists()
         && DB::table('lead_pipeline_stages')->where('id', DB::table('leads')->where('id', $firstLead->id)->value('lead_pipeline_stage_id'))->value('code') === 'contacted');
+
+    // -----------------------------------------------------------------
+    $section = 'Customer asks for times: a new link, the old one shut off';
+    $oldLink = $firstLink;
+    $mailCount = $mails()->count();
+    $ai = [['intent' => 'wants_times', 'choice' => 0, 'confidence' => 0.95, 'fields' => []]];
+    $reply($firstLead, $firstPerson, 'Sorry I was busy, when are you available?');
+    $newLink = DB::table('calcom_booking_links')->where('lead_id', $firstLead->id)->orderByDesc('id')->first();
+    $check('A new booking link is made', $newLink && $oldLink && $newLink->id > $oldLink->id,
+        DB::table('txn_ai_reviews')->where('lead_id', $firstLead->id)->orderByDesc('id')->value('reason') ?? 'no new link, no review');
+    $old = $oldLink ? $link((int) $oldLink->id) : null;
+    $check('... the old link is shut off (expired, replaced by the new one)', $old && $old->expired_at !== null && (int) $old->replaced_by === (int) ($newLink->id ?? 0));
+    $check('... its Cal.com event type was deleted', Http::recorded()->contains(fn ($pair) => $pair[0]->method() === 'DELETE' && str_contains($pair[0]->url(), '/v2/event-types/'.($oldLink->event_type_id ?? 'x'))));
+    $answer = $mails()->slice($mailCount)->last();
+    $check('... the new times and link go back to the customer', $answer && str_contains((string) $answer->getTextBody(), '1)') && str_contains((string) $answer->getTextBody(), 'https://cal.com/d/aicheck/first-times'));
+    $check('... logged (link renewed)', DB::table('txn_events')->where('event', 'link_renewed')->where('lead_id', $firstLead->id)->exists());
+    $check('... the follow-ups start again from the new link', DB::table('txn_follow_ups')->where('lead_id', $firstLead->id)->whereNull('stopped_at')->where('booking_url', 'https://cal.com/d/aicheck/first-times')->exists());
+    $check('... no admin review', ! DB::table('txn_ai_reviews')->where('lead_id', $firstLead->id)->exists());
+
+    // AI guard on, not a test contact: nothing is sent, an admin gets it.
+    [$guardPerson, $guardLead] = $firstContact('Guarded');
+    config(['calcom.test_person_ids' => array_values(array_diff((array) config('calcom.test_person_ids'), [$guardPerson->id]))]);
+    $mailCount = $mails()->count();
+    $reply($guardLead, $guardPerson, 'Hi, when can you come?');
+    $check('AI guard on, not a test contact -> nothing sent, no link, an admin review', $mails()->count() === $mailCount
+        && ! DB::table('calcom_booking_links')->where('lead_id', $guardLead->id)->exists()
+        && str_contains((string) DB::table('txn_ai_reviews')->where('lead_id', $guardLead->id)->value('reason'), 'AI guard is on'));
 
     [$visitPerson, $visitLead] = $firstContact('Has Visit');
     $visitId = DB::table('activities')->insertGetId([

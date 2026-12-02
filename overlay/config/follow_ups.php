@@ -13,4 +13,8 @@ return [
     // least this long after the reminder is sent.
     'min_hours_before_slot' => (int) env('FOLLOW_UP_MIN_HOURS_BEFORE_SLOT', 3),
     'lost_reason' => 'No reply to follow-ups',
+    // The reminder brings a NEW booking link with freshly picked times and the
+    // earlier link is shut off (Support\Contact\LinkRenewer). Off = the
+    // reminder reuses the sent link's still-open times, as before.
+    'new_link_each_follow_up' => (bool) env('FOLLOW_UP_NEW_LINK', true),
 ];

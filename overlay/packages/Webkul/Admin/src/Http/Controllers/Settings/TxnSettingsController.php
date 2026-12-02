@@ -498,6 +498,10 @@ class TxnSettingsController extends Controller
             $values["follow_ups.{$name}"] = $request->input($name);
         }
 
+        if ($request->has('new_link_each_follow_up')) {
+            $values['follow_ups.new_link_each_follow_up'] = $request->input('new_link_each_follow_up') === '1';
+        }
+
         [$reminder, $final, $lost] = [(int) $values['follow_ups.reminder_after_hours'], (int) $values['follow_ups.final_after_hours'], (int) $values['follow_ups.lost_after_hours']];
         $errors = $reminder < $final && $final < $lost
             ? []

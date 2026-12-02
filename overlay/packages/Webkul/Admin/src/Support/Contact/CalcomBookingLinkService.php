@@ -353,6 +353,41 @@ final class CalcomBookingLinkService
         ]);
     }
 
+    /**
+     * Shuts a link off for good (it was replaced by a newer one): its Cal.com
+     * event type is deleted, so the URL no longer opens and nothing can be
+     * booked on it, and its schedule goes too. Already gone in Cal.com counts
+     * as done. Throws CalcomApiException when Cal.com refuses.
+     */
+    public function expire(object $link, ?int $replacedBy = null): void
+    {
+        if ($link->event_type_id) {
+            $this->deleteQuietly("/event-types/{$link->event_type_id}", self::EVENT_TYPE_API_VERSION, 'event type delete');
+        }
+
+        if ($link->schedule_id) {
+            $this->deleteQuietly("/schedules/{$link->schedule_id}", self::SCHEDULE_API_VERSION, 'schedule delete');
+        }
+
+        DB::table('calcom_booking_links')->where('id', $link->id)->update([
+            'expired_at' => now(),
+            'replaced_by' => $replacedBy,
+            'updated_at' => now(),
+        ]);
+    }
+
+    /** DELETE where "not found" (already deleted) is fine. */
+    private function deleteQuietly(string $path, string $apiVersion, string $operation): void
+    {
+        try {
+            $this->send('delete', $path, $apiVersion, [], $operation);
+        } catch (CalcomApiException $exception) {
+            if (! str_contains($exception->getMessage(), '(HTTP 404)')) {
+                throw $exception;
+            }
+        }
+    }
+
     private const BOOKINGS_API_VERSION = '2024-08-13';
 
     /**

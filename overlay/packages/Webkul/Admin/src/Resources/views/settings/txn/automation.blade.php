@@ -349,9 +349,10 @@
 
                     <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])
                         <span>
-                            The <strong>AI booking guard</strong> (Safety) is <strong>{{ $aiGuardOn ? 'on' : 'off' }}</strong>:
-                            {{ $aiGuardOn ? 'every booking the AI understood waits on Leads > AI reviews for an admin.' : 'a clear choice is booked at once; anything unclear waits on Leads > AI reviews.' }}
-                            Replies are read only for customers with an open booking link, and only while the Yelp, Email replies or Incoming texts intake above is on. The answers go out through the same channel and its guard.
+                            The AI only sends times: to a customer who writes before being offered any, and to any reply asking for times (a new link with fresh times; the old link is shut off and the follow-ups start again). Everything else (a chosen time, details, questions, moves, cancellations, anything unclear) waits on Leads > AI reviews for a person.
+                            The <strong>AI guard</strong> (Safety) is <strong>{{ $aiGuardOn ? 'on' : 'off' }}</strong>:
+                            {{ $aiGuardOn ? 'the AI sends nothing except to the test contacts; every reply goes to AI reviews with what the AI would have sent.' : 'the AI sends times to customers as described.' }}
+                            Replies are read only while the Yelp, Email replies or Incoming texts intake above is on. The answers go out through the same channel and its guard.
                         </span>
                     </p>
 
@@ -388,7 +389,7 @@
                     </p>
 
                     <div class="tc-grid">
-                        @foreach (['automation.ai.min_confidence', 'automation.ai.daily_limit_per_lead', 'automation.ai.max_chars', 'automation.ai.max_rounds', 'automation.ai.max_detail_asks'] as $key)
+                        @foreach (['automation.ai.min_confidence', 'automation.ai.daily_limit_per_lead', 'automation.ai.max_chars'] as $key)
                             <div class="tc-field">
                                 <label for="f-{{ $aiInput($key) }}" class="tc-label">{{ $fields[$key][2] }}</label>
                                 <input id="f-{{ $aiInput($key) }}" type="number" step="{{ $fields[$key][1] === 'decimal' ? '0.05' : '1' }}" min="{{ $fields[$key][3]['min'] }}" max="{{ $fields[$key][3]['max'] }}"
@@ -397,7 +398,6 @@
                             </div>
                         @endforeach
                     </div>
-                    <p class="tc-help">With {{ (int) $values['automation.ai.max_rounds'] }} sets of {{ (int) config('slot_finder.slots_to_offer') }} times (Times to offer, Service area &amp; scheduling) a customer can be offered up to {{ (int) $values['automation.ai.max_rounds'] * (int) config('slot_finder.slots_to_offer') }} times; after that their reply goes to an admin.</p>
 
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.ai.offer_times', 'help' => 'A customer who writes on Yelp, by email or text before being offered times gets times and a booking link right away ("Message: first times" below). Not when they already have a booked visit: staff read that one in the inbox.'])
 

@@ -32,6 +32,7 @@ final class Automation
         'booking_cancelled' => 'A customer cancelled a booking',
         'marked_lost' => 'A lead was marked Lost',
         'ai_review_needed' => 'A customer reply needs an admin (AI reviews)',
+        'booking_conflict' => 'A booking came in on an old link or for a busy worker',
     ];
 
     public static function masterOn(): bool

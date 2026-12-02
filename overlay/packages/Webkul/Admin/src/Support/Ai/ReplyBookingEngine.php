@@ -18,25 +18,32 @@ use Webkul\Admin\Support\Contact\CalcomApiException;
 use Webkul\Admin\Support\Contact\CalcomBookingLinkService;
 use Webkul\Admin\Support\Contact\CalcomBookingSyncService;
 use Webkul\Admin\Support\Contact\ContactDataNormalizer;
+use Webkul\Admin\Support\Contact\FollowUpService;
+use Webkul\Admin\Support\Contact\LeadStageService;
+use Webkul\Admin\Support\Contact\LinkRenewer;
 use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Admin\Support\Contact\SlotSuggestionService;
+use Webkul\Admin\Support\Contact\WorkerAvailability;
 use Webkul\Contact\Models\Person;
 use Webkul\Lead\Models\Lead;
 
 /**
- * AI reply booking. A customer answers the offered times on Yelp, by email or
- * by text instead of clicking the booking link; this reads the answer and
- * acts on it, the way the booking page would:
+ * AI replies. A customer writes on Yelp, by email or by text; the AI only
+ * ever sends times, nothing else:
  *
- *   picks an offered time  -> details still missing? ask for them (template),
- *                             at most max_detail_asks times
- *                          -> all there: AI booking guard ON  = admin review
- *                                        AI booking guard OFF = booked in Cal.com,
- *                                        confirmation sent on the same channel
- *   "none of these work"   -> a new set of times (SlotSuggestionService, earlier
- *                             ones left out) on the same link, up to max_rounds
- *   gives the details only -> the time chosen earlier is booked (as above)
- *   anything else          -> admin review (Leads > AI reviews), with the reason
+ *   wrote, never offered times   -> times + a booking link (offerFirstTimes)
+ *   asks for times, any wording  -> a NEW link with fresh times, the older
+ *   ("when are you free?",          link shut off (LinkRenewer), sent on the
+ *    "none of these work",          same channel; the follow-up cycle starts
+ *    "sorry I was busy")            again from the new link
+ *   anything else                -> a person (Leads > AI reviews), with the
+ *   (picks a time, details,         AI's reading; a chosen time can be booked
+ *    question, move, cancel,        there by an admin (Approve)
+ *    unsure, ...)
+ *
+ * AI guard (txn.guard_ai_booking, "AI guard"): while on, the AI sends nothing
+ * except to the test contacts (calcom.test_person_ids); every message goes to
+ * AI reviews with what the AI would have sent.
  *
  * The AI (ReplyClassifier) only classifies; what is sent is always a template
  * (automation.ai.templates) and every channel guard applies. Runs on the queue
@@ -178,21 +185,102 @@ final class ReplyBookingEngine
             return;
         }
 
-        match (true) {
-            $result['intent'] === 'pick' && $chosen !== null => $this->chose($chosen, $reply, $this->fresh($link->id), $lead, $person, $result),
-            $result['intent'] === 'details' && $link->ai_pending_slot => $this->chose($link->ai_pending_slot, $reply, $this->fresh($link->id), $lead, $person, $result),
-            $result['intent'] === 'decline' => $this->newRound($reply, $link, $lead, $person, true, $result),
-            default => $this->review('problem', match ($result['intent']) {
-                'question' => 'The customer asked a question.',
-                'reschedule' => 'The customer wants to reschedule.',
-                'cancel' => 'The customer wants to cancel.',
-                'details' => 'The customer sent details but has not chosen a time yet.',
-                default => 'The message is not a choice of the offered times.',
-            }, $reply, $link, $lead, $person, $result),
-        };
+        // The AI only sends times. Everything else is for a person.
+        if ($result['intent'] === 'wants_times') {
+            $this->sendFreshTimes($reply, $link, $lead, $person, $result);
+
+            return;
+        }
+
+        if ($result['intent'] === 'pick' && $chosen !== null) {
+            DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_pending_slot' => $chosen, 'updated_at' => now()]);
+            $this->review('booking', 'The customer chose '.PipelineEvents::slotLabel($chosen, $link->timezone).' in their reply: book it by hand (Approve) or answer them.', $reply, $link, $lead, $person, $result, $chosen);
+
+            return;
+        }
+
+        $this->review('problem', match ($result['intent']) {
+            'question' => 'The customer asked a question.',
+            'reschedule' => 'The customer wants to reschedule.',
+            'cancel' => 'The customer wants to cancel.',
+            'details' => 'The customer sent details.',
+            default => 'The message needs a person.',
+        }, $reply, $link, $lead, $person, $result, $link->ai_pending_slot ?: null);
     }
 
-    /** The customer chose $slot: ask for missing details, or book (or review while the guard is on). */
+    /** While the AI guard is on, the AI acts only for the test contacts. */
+    public static function aiMayAct(Person $person): bool
+    {
+        return ! config('txn.guard_ai_booking', true)
+            || in_array((int) $person->id, array_map('intval', (array) config('calcom.test_person_ids', [])), true);
+    }
+
+    /**
+     * The customer asked for times: a new link with fresh times (the older one
+     * shut off), sent on the same channel, and the follow-up cycle starts
+     * again from the new link. With the AI guard on (not a test contact):
+     * nothing is sent; an admin gets it in AI reviews.
+     */
+    private function sendFreshTimes(array $reply, ?object $link, ?Lead $lead, Person $person, array $result): void
+    {
+        if (! self::aiMayAct($person)) {
+            $this->review('problem', 'The customer asked for times. The AI guard is on, so nothing was sent: the AI would have sent 3 fresh times and a new booking link.', $reply, $link, $lead, $person, $result);
+
+            return;
+        }
+
+        $lead ??= $link && $link->lead_id ? Lead::query()->find($link->lead_id) : $person->leads()->orderByDesc('leads.id')->first();
+
+        if (! BookingLinkGuard::allows($person)) {
+            $this->review('problem', 'The customer asked for times, but the Cal.com guard is on and this is not a test contact, so no link could be made.', $reply, $link, $lead, $person, $result);
+
+            return;
+        }
+
+        $renewed = app(LinkRenewer::class)->renew($person, $lead, 'the customer asked for times');
+
+        if ($renewed['status'] !== 'ok') {
+            $this->review('problem', 'The customer asked for times, but no new times could be offered: '.($renewed['reason'] ?? $renewed['status']).'.', $reply, $link, $lead, $person, $result);
+
+            return;
+        }
+
+        $newLink = $this->fresh((int) $renewed['link_id']);
+        $list = self::numberedList(array_map(fn ($slot) => PipelineEvents::slotLabel($slot, $newLink->timezone), array_keys($renewed['times'])));
+        $sent = $this->responder->send($reply['channel'], $reply['ref'], $this->template('new_times', $person, $newLink, ['times' => $list, 'link' => $renewed['url']]), $person, $lead);
+
+        PipelineEvents::record('ai_new_times', 'Sent '.PipelineEvents::name($person).' new times after they asked: '.PipelineEvents::slotsText($renewed['times'], $newLink->timezone)." ({$sent['status']})", [
+            'times' => $renewed['times'], 'send' => $sent, 'url' => $renewed['url'], 'link_id' => $newLink->id,
+        ], $lead, $person);
+
+        if (($sent['status'] ?? null) !== 'sent') {
+            return;
+        }
+
+        try {
+            app(LeadStageService::class)->linkSent($person, $lead);
+        } catch (Throwable $exception) {
+            Log::error('New times sent, but the lead could not be moved to Contacted.', ['person_id' => $person->id, 'error' => $exception->getMessage()]);
+        }
+
+        // The follow-up cycle starts again from the new link (reminder, final, ...).
+        // Like any link, only when the contact has an email address the follow-ups may use.
+        $email = BookingLinkGuard::recipientFor($person);
+
+        if ($email) {
+            try {
+                app(FollowUpService::class)->start($person, $lead, $email, $renewed['url']);
+            } catch (Throwable $exception) {
+                Log::error('New times sent, but the follow-ups could not be restarted.', ['person_id' => $person->id, 'error' => $exception->getMessage()]);
+            }
+        }
+    }
+
+    /**
+     * NOT USED since 2026-12-02: the AI no longer books or asks for details
+     * (it only sends times). Kept so it can be switched back on.
+     * The customer chose $slot: ask for missing details, or book (or review while the guard is on).
+     */
     private function chose(string $slot, array $reply, object $link, ?Lead $lead, Person $person, array $result): void
     {
         if (! $this->slotFree($link, $slot)) {
@@ -316,7 +404,11 @@ final class ReplyBookingEngine
         return ['ok' => true, 'reason' => "Booked {$label}"];
     }
 
-    /** New set of times on the same link (counted as a round unless the chosen time was taken). */
+    /**
+     * NOT USED since 2026-12-02: new times now always come in a new link
+     * (sendFreshTimes / LinkRenewer). Kept for reference.
+     * New set of times on the same link (counted as a round unless the chosen time was taken).
+     */
     private function newRound(array $reply, object $link, ?Lead $lead, Person $person, bool $counts, array $result, string $prefix = ''): void
     {
         $max = (int) config('automation.ai.max_rounds', 3);
@@ -515,6 +607,12 @@ final class ReplyBookingEngine
             return;
         }
 
+        if (! self::aiMayAct($person)) {
+            $this->review('problem', 'The customer wrote before being offered times. The AI guard is on, so nothing was sent: the AI would have sent times and a booking link.', $reply, null, $lead, $person);
+
+            return;
+        }
+
         if (! BookingLinkGuard::allows($person)) {
             PipelineEvents::record('automation_blocked', 'No times offered to '.PipelineEvents::name($person).' after their message: the Cal.com guard is on and this is not a test contact', ['channel' => $reply['channel']], $lead, $person);
 
@@ -606,21 +704,7 @@ final class ReplyBookingEngine
 
         $workerId = (int) ((json_decode((string) $link->slot_workers, true) ?: [])[$slot] ?? 0);
 
-        if (! $workerId || ! Worker::query()->whereKey($workerId)->where('is_active', true)->exists()) {
-            return false;
-        }
-
-        $tz = config('slot_finder.timezone');
-        $start = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $link->timezone)->setTimezone($tz);
-        $end = $start->addMinutes((int) config('slot_finder.visit_minutes', 60));
-
-        return ! DB::table('activities as a')
-            ->join('activity_workers as w', 'w.activity_id', '=', 'a.id')
-            ->where('w.worker_id', $workerId)
-            ->where('a.is_done', 0)
-            ->where('a.schedule_from', '<', $end->format('Y-m-d H:i:s'))
-            ->where('a.schedule_to', '>', $start->format('Y-m-d H:i:s'))
-            ->exists();
+        return app(WorkerAvailability::class)->slotFree($workerId, CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $slot, $link->timezone));
     }
 
     /** Cal.com booking questions of the link (slug => label), cached for a day. */

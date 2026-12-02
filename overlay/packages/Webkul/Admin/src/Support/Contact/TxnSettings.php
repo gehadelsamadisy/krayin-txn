@@ -40,7 +40,7 @@ final class TxnSettings
     ];
 
     /** Guards on the Safety screen: turning one off needs this typed confirmation. */
-    public const GUARDS = ['txn.guard_email' => 'Email guard', 'txn.guard_sms' => 'SMS guard', 'txn.guard_calcom' => 'Cal.com guard', 'txn.guard_yelp' => 'Yelp reply guard', 'txn.guard_ai_booking' => 'AI booking guard'];
+    public const GUARDS = ['txn.guard_email' => 'Email guard', 'txn.guard_sms' => 'SMS guard', 'txn.guard_calcom' => 'Cal.com guard', 'txn.guard_yelp' => 'Yelp reply guard', 'txn.guard_ai_booking' => 'AI guard'];
 
     public const GUARD_OFF_CONFIRMATION = 'SEND TO CUSTOMERS';
 
@@ -302,6 +302,7 @@ final class TxnSettings
             'follow_ups.lost_after_hours' => ['follow-ups', 'int', 'Mark Lost after (hours)', ['min' => 1, 'max' => 2160]],
             'follow_ups.min_hours_before_slot' => ['follow-ups', 'int', 'Only offer times at least this many hours away in the reminder', ['min' => 0, 'max' => 72]],
             'follow_ups.lost_reason' => ['follow-ups', 'text', 'Lost reason', ['required' => true, 'max' => 200]],
+            'follow_ups.new_link_each_follow_up' => ['follow-ups', 'bool', 'New link with fresh times in the reminder', []],
 
             'calcom.api_key' => ['connections', 'secret', 'Cal.com API key', []],
 
@@ -346,7 +347,7 @@ final class TxnSettings
             'calcom.single_test_attempt' => ['safety', 'bool', 'Only one booking-link email per test', []],
             'txn.guard_yelp' => ['safety', 'guard', 'Yelp reply guard', []],
             'automation.yelp.test_lead_ids' => ['safety', 'ids', 'Allowed test Yelp chats (Yelp lead IDs)', ['max_items' => 50]],
-            'txn.guard_ai_booking' => ['safety', 'guard', 'AI booking guard', []],
+            'txn.guard_ai_booking' => ['safety', 'guard', 'AI guard', []],
 
             // Automation (Support\Automation\Automation). All off by default.
             'automation.enabled' => ['automation', 'bool', 'Automation (master switch)', []],

@@ -90,6 +90,8 @@ try {
 
     config([
         'mail.default' => 'array', 'queue.default' => 'sync', 'cache.default' => 'array',
+        // The reminder's new link (LinkRenewer) is checked in ai-reply-check.php; here the reminder reuses the sent link.
+        'follow_ups.new_link_each_follow_up' => false,
         'slot_finder.geocodio_api_key' => 'check-key',
         'calcom.api_key' => 'check-key',
         'sms.account_sid' => 'AC'.str_repeat('a', 32), 'sms.auth_token' => 'check-token', 'sms.messaging_service_sid' => 'MG'.str_repeat('b', 32),

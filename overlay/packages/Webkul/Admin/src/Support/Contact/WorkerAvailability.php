@@ -53,6 +53,30 @@ final class WorkerAvailability
     // =========================================================================
 
     /**
+     * Is the worker still free for a visit starting at $start (any time zone)?
+     * Active worker and no open visit overlapping that hour in Krayin. Used
+     * before offering a time again (follow-ups) and by the booking safety net.
+     */
+    public function slotFree(int $workerId, CarbonImmutable $start, ?int $ignoreActivityId = null): bool
+    {
+        if (! $workerId || ! Worker::query()->whereKey($workerId)->where('is_active', true)->exists()) {
+            return false;
+        }
+
+        $start = $start->setTimezone($this->timezone);
+        $end = $start->addMinutes((int) config('slot_finder.visit_minutes', 60));
+
+        return ! \Illuminate\Support\Facades\DB::table('activities as a')
+            ->join('activity_workers as w', 'w.activity_id', '=', 'a.id')
+            ->where('w.worker_id', $workerId)
+            ->where('a.is_done', 0)
+            ->when($ignoreActivityId, fn ($q) => $q->where('a.id', '!=', $ignoreActivityId))
+            ->where('a.schedule_from', '<', $end->format('Y-m-d H:i:s'))
+            ->where('a.schedule_to', '>', $start->format('Y-m-d H:i:s'))
+            ->exists();
+    }
+
+    /**
      * Everything the schedule page needs for one day:
      *  windows: [[start, end], ...] "HH:MM" after holidays and overrides;
      *  holiday: ['name' => ...] or null; changed: worker override or null;
