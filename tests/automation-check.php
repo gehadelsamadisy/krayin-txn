@@ -534,7 +534,7 @@ try {
     $check('Visit reminder is off by default (email and text)', $defaultVisitEmail === false && $defaultVisitSms === false);
     $appts = app(\Webkul\Admin\Support\Contact\AppointmentService::class);
     $vrWorker = Worker::query()->where('name', 'Automation Check Worker')->first();
-    $vrPerson = $makePerson($test, '713-555-0199');
+    $vrPerson = $makePerson($test, '713-555-0188'); // own number: email + phone must be unique
     $vrLead = $makeLead('Gutter cleaning', $vrPerson);
     $tz = (string) config('slot_finder.timezone');
     $vrRow = fn (int $activityId, string $status = 'pending') => DB::table('txn_scheduled_messages')->where('kind', 'visit_reminder')->where('activity_id', $activityId)->where('status', $status)->orderByDesc('id')->first();
