@@ -21,7 +21,7 @@ return [
         'flows' => ['standard'],      // lead flows that get a link automatically
         'reminder' => true,           // 24h reminder email
         'final' => true,              // 72h final email
-        'lost' => true,               // mark Lost after the last follow-up
+        'monthly' => true,            // 96h: move unbooked leads to Monthly emails (nothing sent)
         'cancel_notice' => true,      // email the customer when they cancel a booked visit
         'confirmation' => true,       // email the customer the booked date, time and address
     ],
@@ -40,7 +40,7 @@ return [
     'staff' => [
         'enabled' => false,
         'recipients' => [],
-        'events' => ['needs_review', 'out_of_area', 'no_times', 'send_failed', 'booking_cancelled', 'marked_lost', 'booking_conflict'],
+        'events' => ['needs_review', 'out_of_area', 'no_times', 'send_failed', 'booking_cancelled', 'marked_lost', 'ai_review_needed', 'booking_conflict'],
     ],
 
     // Cal.com webhook (POST /txn/calcom-webhook): bookings arrive at once.

@@ -54,9 +54,18 @@ return [
         'sort' => 2.4,
         'icon-class' => 'icon-note',
     ], [
-        // TXN: replies waiting for an admin (AiReviewsController; permission ai_reviews).
+        // TXN: the follow-up schedule (Scheduled messages page) one click away;
+        // own permission scheduled_follow_ups (acl.php), the page itself still
+        // needs leads.scheduled.
+        'key' => 'scheduled_follow_ups',
+        'name' => 'Scheduled Follow Ups',
+        'route' => 'admin.leads.scheduled.go',
+        'sort' => 2.45,
+        'icon-class' => 'icon-calendar',
+    ], [
+        // TXN: replies waiting for a person (AiReviewsController; permission ai_reviews; shown as Human Review Needed).
         'key' => 'ai_reviews',
-        'name' => 'AI reviews',
+        'name' => 'Human Review Needed',
         'route' => 'admin.leads.ai_reviews',
         'sort' => 2.5,
         'icon-class' => 'icon-note',
@@ -382,7 +391,7 @@ return [
     ], [
         'key' => 'settings.txn.follow_ups',
         'name' => 'Follow-ups',
-        'info' => 'When reminders go out and when leads are marked Lost.',
+        'info' => 'When reminders go out and when unbooked leads move to Monthly emails.',
         'route' => 'admin.settings.txn.follow_ups',
         'sort' => 5,
         'icon-class' => 'icon-settings-flow',

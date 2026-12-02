@@ -489,12 +489,12 @@ class TxnSettingsController extends Controller
         ];
     }
 
-    /** Follow-up hours must go up: reminder, then final, then Lost. */
+    /** Follow-up hours must go up: reminder, then final, then the move to Monthly emails. */
     private function followUps(Request $request): array
     {
         $values = [];
 
-        foreach (['reminder_after_hours', 'final_after_hours', 'lost_after_hours', 'min_hours_before_slot', 'lost_reason'] as $name) {
+        foreach (['reminder_after_hours', 'final_after_hours', 'monthly_after_hours', 'min_hours_before_slot', 'lost_reason'] as $name) {
             $values["follow_ups.{$name}"] = $request->input($name);
         }
 
@@ -502,10 +502,10 @@ class TxnSettingsController extends Controller
             $values['follow_ups.new_link_each_follow_up'] = $request->input('new_link_each_follow_up') === '1';
         }
 
-        [$reminder, $final, $lost] = [(int) $values['follow_ups.reminder_after_hours'], (int) $values['follow_ups.final_after_hours'], (int) $values['follow_ups.lost_after_hours']];
-        $errors = $reminder < $final && $final < $lost
+        [$reminder, $final, $monthly] = [(int) $values['follow_ups.reminder_after_hours'], (int) $values['follow_ups.final_after_hours'], (int) $values['follow_ups.monthly_after_hours']];
+        $errors = $reminder < $final && $final < $monthly
             ? []
-            : ['Follow-ups: the hours must go up: reminder first, then the final email, then Lost.'];
+            : ['Follow-ups: the hours must go up: reminder first, then the final email, then the move to Monthly emails.'];
 
         return [$values, $errors];
     }

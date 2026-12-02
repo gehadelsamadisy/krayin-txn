@@ -56,10 +56,10 @@ return [
             'intro_no_times' => "This is {rep_name} with {company}, following up on your {service} request. We'd still be happy to schedule your **free, no-obligation estimate**; just {call} and we'll find a time that works for you.",
             'closing' => "Times are in {timezone}. The booking page also asks for any details we still need. The link can be used once; after you book you'll get a confirmation email with options to reschedule or cancel.",
         ],
-        // 72h follow-up: no times, "call or text us".
+        // 72h follow-up: no link; the customer can ask for new times anytime.
         'final' => [
             'subject' => 'Checking in about your estimate | {company}',
-            'intro' => "This is {rep_name} with {company}, checking in one last time about your {service} request. If you still need help, just {call} and we'll get your **free, no-obligation estimate** scheduled.",
+            'intro' => "This is {rep_name} with {company}, checking in about your {service} request. No problem if the times we sent didn't work. Just reply to this message anytime and we'll send you new times for your **free, no-obligation estimate**, or {call}.",
         ],
         // The visit was cancelled (Email engine, "Cancellation message"; BookingEmail::appointmentChange). No follow-ups after it.
         'cancelled' => [
@@ -100,7 +100,7 @@ return [
                 'intro_no_times' => "This is {rep_name} with {company}, following up on your roof replacement request. Please reply with the property address so we can pull the ROOFR or EagleView report, and any roofing, insurance or inspection report you have. Or just {call} and we'll schedule your **free, no-obligation on-site roof inspection**.",
             ],
             'final' => [
-                'intro' => "This is {rep_name} with {company}, checking in one last time about your roof replacement request. If you still need help, reply with the property address or just {call} and we'll get your **free, no-obligation on-site roof inspection** scheduled.",
+                'intro' => "This is {rep_name} with {company}, checking in about your roof replacement request. No problem if the times we sent didn't work. Just reply anytime with the property address and we'll send you new times for your **free, no-obligation on-site roof inspection**, or {call}.",
             ],
         ],
     ],

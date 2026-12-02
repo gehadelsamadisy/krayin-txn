@@ -36,6 +36,7 @@ final class PipelineEvents
         'slot_closed' => ['Booked time taken off a link', 'links'],
         'follow_up_stopped' => ['Follow-ups stopped', 'follow_ups'],
         'marked_lost' => ['Marked Lost', 'follow_ups'],
+        'moved_to_monthly' => ['Moved to Monthly emails', 'follow_ups'],
         'message_scheduled' => ['Follow-up scheduled', 'follow_ups'],
         'message_rescheduled' => ['Follow-up moved', 'follow_ups'],
         'message_cancelled' => ['Follow-up cancelled', 'follow_ups'],
@@ -67,8 +68,8 @@ final class PipelineEvents
         'ai_booked' => ['Booked from a reply', 'ai'],
         'ai_new_times' => ['New times offered', 'ai'],
         'ai_details_asked' => ['Details asked', 'ai'],
-        'ai_review_created' => ['Sent to AI reviews', 'ai'],
-        'ai_review_decided' => ['AI review handled', 'ai'],
+        'ai_review_created' => ['Sent to Human Review Needed', 'ai'],
+        'ai_review_decided' => ['Human review handled', 'ai'],
     ];
 
     public const GROUPS = [

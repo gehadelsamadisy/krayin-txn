@@ -37,14 +37,19 @@ final class LeadStageService
 
     public const ROOF_REPORT_RECEIVED = StageRoles::ROOF_REPORT_RECEIVED;
 
+    public const MONTHLY_EMAILS = StageRoles::MONTHLY_EMAILS;
+
     /** Krayin's closing stages, by code (not roles). */
     private const CLOSED = ['won', 'lost'];
 
     /** Pseudo-role for Krayin's Lost stage (found by its code). */
     private const LOST = 'lost';
 
-    /** Staff may still send a link by hand to a lead in Needs Review. */
-    private const LINK_SENT_FROM = [self::RAW_LEAD, self::NEEDS_REVIEW, self::ROOF_REPORT_RECEIVED, self::APPOINTMENT_CANCELED];
+    /**
+     * Staff may still send a link by hand to a lead in Needs Review. A lead in
+     * Monthly emails that gets new times (asked for them) is back in Contacted.
+     */
+    private const LINK_SENT_FROM = [self::RAW_LEAD, self::NEEDS_REVIEW, self::ROOF_REPORT_RECEIVED, self::APPOINTMENT_CANCELED, self::MONTHLY_EMAILS];
 
     public function __construct(private StageRoles $roles) {}
 
@@ -121,7 +126,18 @@ final class LeadStageService
     }
 
     /**
-     * Follow-ups ran out with no booking: Contacted → Lost, with Krayin's
+     * Follow-ups ran out with no booking: Contacted → Monthly emails (the
+     * lead stays open; the monthly email reaches it there). False when the
+     * lead isn't in Contacted or its pipeline has no Monthly emails stage.
+     */
+    public function monthlyEmails($lead): bool
+    {
+        return $this->moveLead($lead, self::MONTHLY_EMAILS, [self::CONTACTED]);
+    }
+
+    /**
+     * NOT USED by the follow-ups since 2026-12-02 (they hand over to Monthly
+     * emails instead). Contacted → Lost, with Krayin's
      * lost reason and closed date filled in (as its own "mark as lost" does).
      */
     public function lost($lead, string $reason): bool

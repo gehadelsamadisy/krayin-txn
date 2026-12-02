@@ -5,8 +5,8 @@
     @php
         $hours = [
             'reminder_after_hours' => 'After the booking link was emailed, if the customer hasn\'t booked: a reminder with a new link and fresh times (or the times still open, if that is switched off below).',
-            'final_after_hours' => 'After the booking link: a last "if you still need help, call or text us" email.',
-            'lost_after_hours' => 'After the booking link: the lead is marked Lost (only leads still in Contacted).',
+            'final_after_hours' => 'After the booking link: a last message with no link, "message us anytime and we\'ll send you new times".',
+            'monthly_after_hours' => 'After the booking link: a lead still in Contacted moves to Monthly emails. Nothing is sent then; the monthly email reaches it there. Leads are never marked Lost here.',
             'min_hours_before_slot' => 'The reminder leaves out times sooner than this, so the customer has time to book them.',
         ];
     @endphp
@@ -24,11 +24,11 @@
                     <div class="tc-steps" aria-hidden="true">
                         <div class="tc-step"><span class="tc-step-dot">0h</span><strong>Link sent</strong><span>booking link email</span></div>
                         <div class="tc-step"><span class="tc-step-dot" data-step="reminder_after_hours"></span><strong>Reminder</strong><span>new link, fresh times</span></div>
-                        <div class="tc-step"><span class="tc-step-dot" data-step="final_after_hours"></span><strong>Final email</strong><span>"call or text us"</span></div>
-                        <div class="tc-step is-end"><span class="tc-step-dot" data-step="lost_after_hours"></span><strong>Lost</strong><span>lead closed</span></div>
+                        <div class="tc-step"><span class="tc-step-dot" data-step="final_after_hours"></span><strong>Final message</strong><span>"message us anytime"</span></div>
+                        <div class="tc-step is-end"><span class="tc-step-dot" data-step="monthly_after_hours"></span><strong>Monthly emails</strong><span>lead moves stage</span></div>
                     </div>
 
-                    <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15]) Follow-ups are sent automatically at their times while the Email engine and each step are on (Automation). The reminder brings a new booking link with fresh times and shuts the earlier link off, unless that is switched off below.</p>
+                    <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15]) Follow-ups are sent automatically at their times while the Email engine and each step are on (Automation). The reminder brings a new booking link with fresh times and shuts the earlier link off, unless that is switched off below. A customer who asks for times at any point gets a new link and the follow-ups start again.</p>
 
                     <div class="tc-grid">
                         @foreach ($hours as $name => $help)
@@ -68,7 +68,7 @@
             </section>
 
             <section class="tc-card is-plain">
-                @include('admin::settings.txn.partials.card-head', ['icon' => 'tag', 'title' => 'When a lead is marked Lost', 'text' => 'Written on the lead when the follow-ups run out.'])
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'tag', 'title' => 'Lost reason', 'text' => 'Written on a lead when Krayin closes it as Lost by itself. The follow-ups no longer do that (they move leads to Monthly emails); it is kept for when a customer unsubscribes from the monthly email.'])
                 <div class="tc-body">
                     <div class="tc-field">
                         <label for="f-lost_reason" class="tc-label">{{ $fields['follow_ups.lost_reason'][2] }}</label>

@@ -383,11 +383,11 @@ try {
     $expect = fn (int $hours) => CarbonImmutable::parse($fu->link_sent_at)->addHours($hours)->utc()->toDateTimeString();
 
     $r2 = $rowsOf($lead2, 'pending');
-    $check('Link sent with the Email engine on -> reminder, final and Lost scheduled at link time + their hours',
-        $r2->pluck('kind')->all() === ['reminder', 'final', 'lost']
+    $check('Link sent with the Email engine on -> reminder, final and the move to Monthly emails scheduled at link time + their hours',
+        $r2->pluck('kind')->all() === ['reminder', 'final', 'monthly']
         && $r2[0]->due_at === $expect((int) config('follow_ups.reminder_after_hours'))
         && $r2[1]->due_at === $expect((int) config('follow_ups.final_after_hours'))
-        && $r2[2]->due_at === $expect((int) config('follow_ups.lost_after_hours')), $r2->map(fn ($r) => "{$r->kind}@{$r->due_at}")->implode(', '));
+        && $r2[2]->due_at === $expect((int) config('follow_ups.monthly_after_hours')), $r2->map(fn ($r) => "{$r->kind}@{$r->due_at}")->implode(', '));
     $check('... each has a job waiting for its exact time (database queue)', DB::table('jobs')->where('queue', MessageScheduler::QUEUE)->count() >= 3);
     $check('... and "scheduled" is in the event log', $events('message_scheduled', $lead2)->count() === 3);
 
@@ -415,13 +415,13 @@ try {
     $sched->syncWithSettings();
     $check('Switched back on -> scheduled again', (bool) $rowOf($lead2, 'final'));
 
-    config(['follow_ups.lost_after_hours' => 120]);
+    config(['follow_ups.monthly_after_hours' => 120]);
     $sched->syncWithSettings();
-    $check('New Lost hours -> the pending Lost entry is re-timed', $rowOf($lead2, 'lost')?->due_at === $expect(120), (string) $rowOf($lead2, 'lost')?->due_at);
-    config(['follow_ups.lost_after_hours' => 96]);
+    $check('New hand-over hours -> the pending Monthly emails entry is re-timed', $rowOf($lead2, 'monthly')?->due_at === $expect(120), (string) $rowOf($lead2, 'monthly')?->due_at);
+    config(['follow_ups.monthly_after_hours' => 96]);
     $sched->syncWithSettings();
 
-    $lostRow = $rowOf($lead2, 'lost');
+    $lostRow = $rowOf($lead2, 'monthly');
     $sched->cancelOne($lostRow->id, 'Check Staff');
     $check('Staff cancel -> cancelled, with who did it', ($c = DB::table('txn_scheduled_messages')->find($lostRow->id))->status === 'cancelled' && $c->done_by === 'Check Staff');
 
@@ -442,7 +442,7 @@ try {
 
     $page = fn (string $uri) => $kernel->handle(Request::create($uri, 'GET'));
     $sp = $page(route('admin.leads.scheduled', [], false));
-    $check('Scheduled messages page opens and lists them', $sp->getStatusCode() === 200 && str_contains($sp->getContent(), 'Scheduled messages') && str_contains($sp->getContent(), 'Change time'), 'HTTP '.$sp->getStatusCode());
+    $check('Scheduled Follow Ups page opens and lists them', $sp->getStatusCode() === 200 && str_contains($sp->getContent(), 'Scheduled Follow Ups') && str_contains($sp->getContent(), 'Change time'), 'HTTP '.$sp->getStatusCode());
     $rem6 = $rowOf($lead6, 'reminder');
     $kernel->handle(Request::create(route('admin.leads.scheduled.send_now', $rem6->id, false), 'POST'));
     $check('Staff "Send now" -> sent at once', DB::table('txn_scheduled_messages')->find($rem6->id)->status === 'sent');
@@ -450,15 +450,24 @@ try {
     $kernel->handle(Request::create(route('admin.leads.scheduled.retime', $fin6->id, false), 'POST', ['when' => CarbonImmutable::now(config('slot_finder.timezone'))->addDays(3)->format('Y-m-d\TH:i')]));
     $check('Staff "Change time" from the page -> moved', DB::table('txn_scheduled_messages')->find($fin6->id)->due_at !== $fin6->due_at);
 
-    config(['automation.staff.enabled' => true, 'automation.staff.recipients' => [$test]]);
-    $lost6 = $rowOf($lead6, 'lost');
-    $sched->sendNow($lost6->id, 'Check Staff');
-    $check('Lost step -> lead marked Lost, and staff told "A lead was marked Lost"', $stageCode($lead6) === 'lost'
-        && $events('marked_lost', $lead6)->isNotEmpty() && $events('staff_notified', $lead6)->contains(fn ($e) => str_contains($e->summary, 'Marked Lost')), (string) $stageCode($lead6));
-    config(['automation.staff.enabled' => false]);
+    $mailsBefore = $mails()->count();
+    $monthly6 = $rowOf($lead6, 'monthly');
+    $sched->sendNow($monthly6->id, 'Check Staff');
+    $fu6 = DB::table('txn_follow_ups')->where('lead_id', $lead6->id)->orderByDesc('id')->first();
+    $check('Hand-over step -> lead moved to Monthly emails (not Lost), nothing sent to the customer', $stageCode($lead6) === 'monthly-emails'
+        && $events('moved_to_monthly', $lead6)->isNotEmpty() && $events('marked_lost', $lead6)->isEmpty() && $mails()->count() === $mailsBefore
+        && $fu6->monthly_at !== null && $fu6->stopped_at !== null, (string) $stageCode($lead6));
+    $check('... the step shows as sent', DB::table('txn_scheduled_messages')->find($monthly6->id)->status === 'sent');
+
+    // A lead in Monthly emails that gets new times (it asked for them) is back in Contacted.
+    app(\Webkul\Admin\Support\Contact\LeadStageService::class)->linkSent(Webkul\Contact\Models\Person::find($person->id), Lead::find($lead6->id));
+    $check('New times for a lead in Monthly emails -> back in Contacted', $stageCode($lead6) === 'contacted', (string) $stageCode($lead6));
+    app(FollowUpService::class)->start(Webkul\Contact\Models\Person::find($person->id), Lead::find($lead6->id), $test, 'https://cal.com/d/auto-check-again/home-visit');
+    $check('... and its follow-ups start again (reminder, final, Monthly emails)', $rowsOf($lead6, 'pending')->pluck('kind')->all() === ['reminder', 'final', 'monthly'], $rowsOf($lead6, 'pending')->pluck('kind')->implode(', '));
 
     $check('Final text and reminder text are on by default (requirements A7/A8), still only with the SMS engine on',
         config('automation.sms.reminder') === true && config('automation.sms.final') === true && in_array('marked_lost', (array) config('automation.staff.events'), true));
+    $check('Staff email for a lead to review is ticked by default', in_array('ai_review_needed', (array) config('automation.staff.events'), true));
 
     // =====================================================================
     $section = 'Cal.com webhook';

@@ -1,8 +1,8 @@
-{{-- Leads > AI reviews (AiReviewsController): customer replies the AI booking engine handed to a person.
+{{-- Human Review Needed (AiReviewsController): new leads with a problem (Needs review stage) and customer replies the AI handed to a person.
      v-pre: customer text must never be read as a Vue template. Styles: settings/txn/partials/tc-styles (.tc). --}}
 <x-admin::layouts>
     <x-slot:title>
-        AI reviews
+        Human Review Needed
     </x-slot>
 
     @include('admin::settings.txn.partials.tc-styles')
@@ -24,11 +24,12 @@
             <span class="tc-top-icon">@include('admin::settings.txn.partials.icon', ['name' => 'sparkle', 'size' => 22])</span>
             <div class="tc-top-text">
                 <span class="tc-crumb">Leads</span>
-                <h1>AI reviews</h1>
+                <h1>Human Review Needed</h1>
                 <p>
-                    Customer replies to the offered times that need a person. The AI booking guard is
-                    <strong>{{ $guardOn ? 'on' : 'off' }}</strong>{{ $guardOn ? ': every booking the AI understood waits here for Approve.' : ': clear choices are booked on their own; only problems wait here.' }}
-                    @unless ($engineOn) AI reply booking is <strong>off</strong> (Settings &gt; TXN Settings &gt; Automation). @endunless
+                    Everything that waits for a person: new leads the lead check could not pass (out of area, missing service, address not found ...) and customer replies the AI does not answer itself.
+                    The AI only sends times (to a customer who writes before getting any, and to anyone asking for times); a chosen time, a question, details and anything unclear wait here.
+                    The AI guard is <strong>{{ $guardOn ? 'on' : 'off' }}</strong>{{ $guardOn ? ': the AI sends nothing except to the test contacts, so every reply waits here with what it would have sent.' : '.' }}
+                    @unless ($engineOn) AI replies are <strong>off</strong> (Settings &gt; TXN Settings &gt; Automation). @endunless
                 </p>
             </div>
             @if (bouncer()->hasPermission('settings.txn.automation'))
@@ -47,7 +48,34 @@
             </div>
         </div>
 
+        @if ($problemLeads->isNotEmpty())
+            <section class="tc tc-card is-plain">
+                @include('admin::settings.txn.partials.card-head', [
+                    'icon' => 'alert',
+                    'title' => 'New leads with a problem ('.$problemLeads->count().')',
+                    'text' => 'In the Needs review stage. Open the lead, fix what the reason says (or decide what to do with it) and run the lead check again.',
+                ])
+                @foreach ($problemLeads as $problem)
+                    <div class="ar-row">
+                        <div>
+                            <div class="ar-meta">
+                                <span class="tc-chip is-bad">{{ $problem->stage_name ?: 'Needs review' }}</span>
+                                <span>{{ \Carbon\Carbon::parse($problem->created_at)->diffForHumans() }}</span>
+                                <span>{{ $problem->person_name ?: 'No contact' }}</span>
+                            </div>
+                            <div class="ar-reason"><strong>{{ $problem->title ?: 'Lead #'.$problem->id }}</strong></div>
+                            <div class="ar-reason"><strong>Why:</strong> {{ $problem->reason }}</div>
+                        </div>
+                        <div class="ar-actions" style="align-items: flex-start;">
+                            <a href="{{ route('admin.leads.view', $problem->id) }}" class="primary-button">Open lead</a>
+                        </div>
+                    </div>
+                @endforeach
+            </section>
+        @endif
+
         <section class="tc tc-card is-plain">
+            @include('admin::settings.txn.partials.card-head', ['icon' => 'message', 'title' => 'Customer replies', 'text' => 'Messages the AI handed to a person, with its reading and the reason.'])
             @if (! $ready)
                 <div class="tc-empty-state">
                     @include('admin::settings.txn.partials.icon', ['name' => 'alert', 'size' => 34])
@@ -57,7 +85,7 @@
             @elseif ($rows->isEmpty())
                 <div class="tc-empty-state">
                     @include('admin::settings.txn.partials.icon', ['name' => 'check', 'size' => 34])
-                    <strong>Nothing to review</strong>
+                    <strong>No replies to review</strong>
                     No customer reply is waiting for a person.
                 </div>
             @else

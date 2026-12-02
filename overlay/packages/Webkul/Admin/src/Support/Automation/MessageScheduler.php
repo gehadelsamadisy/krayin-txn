@@ -18,7 +18,8 @@ use Webkul\Admin\Support\Contact\PipelineEvents;
  *
  *   reminder  link time + reminder hours   email (+ text if the SMS engine allows)
  *   final     link time + final hours      email (+ text)
- *   lost      link time + Lost hours       lead → Lost (only if still in Contacted)
+ *   monthly   link time + hand-over hours  lead Contacted → Monthly emails, nothing sent
+ *             (since 2026-12-02; leads are no longer marked Lost)
  *
  * Each pending row has a delayed job (SendScheduledMessage, database queue
  * "txn-schedule") that fires at due_at. The row is the truth: a job whose row
@@ -35,7 +36,7 @@ final class MessageScheduler
     public const KINDS = [
         'reminder' => ['Reminder', 'follow_ups.reminder_after_hours', 'email.reminder'],
         'final' => ['Final email', 'follow_ups.final_after_hours', 'email.final'],
-        'lost' => ['Mark Lost', 'follow_ups.lost_after_hours', 'email.lost'],
+        'monthly' => ['Move to Monthly emails', 'follow_ups.monthly_after_hours', 'email.monthly'],
     ];
 
     public const QUEUE = 'txn-schedule';
@@ -280,7 +281,7 @@ final class MessageScheduler
             return;
         }
 
-        $done = ['reminder' => 'reminder_sent_at', 'final' => 'final_sent_at', 'lost' => 'lost_at'];
+        $done = ['reminder' => 'reminder_sent_at', 'final' => 'final_sent_at', 'monthly' => 'monthly_at'];
 
         foreach (self::KINDS as $kind => [$label, , $rule]) {
             if (! Automation::rule($rule)) {
@@ -343,6 +344,8 @@ final class MessageScheduler
         return match ($row->kind) {
             'reminder' => "the reminder to {$name}".$sms('sms.reminder'),
             'final' => "the final email to {$name}".$sms('sms.final'),
+            'monthly' => "moving {$name}'s lead to Monthly emails",
+            // Rows from before 2026-12-02 (history only).
             'lost' => "marking {$name}'s lead Lost",
             default => "{$row->kind} for {$name}",
         };

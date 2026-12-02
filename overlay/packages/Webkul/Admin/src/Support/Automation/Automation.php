@@ -18,10 +18,10 @@ namespace Webkul\Admin\Support\Automation;
 final class Automation
 {
     public const ENGINES = [
-        'email' => ['Email engine', 'Sends the booking link when a new lead passes the check, then the reminder and final emails, and marks unanswered leads Lost.'],
+        'email' => ['Email engine', 'Sends the booking link when a new lead passes the check, then the reminder and final emails, and moves leads that still have not booked to Monthly emails.'],
         'sms' => ['SMS engine', 'Texts the customer next to those emails (Twilio). Wording on Settings > TXN Settings > Emails.'],
         'staff' => ['Staff notifications', 'Emails staff when something needs a person.'],
-        'ai' => ['AI reply booking', 'Reads customer replies to the offered times (Yelp, email, text) and books the chosen time, offers new times or asks for missing details. The AI only reads: every message to the customer is one of the templates below.'],
+        'ai' => ['AI reply booking', 'Reads customer replies (Yelp, email, text). It only sends times: first times to a customer who writes before getting any, and fresh times with a new link to anyone asking for times. Everything else goes to Human Review Needed. Every message to the customer is one of the templates below.'],
     ];
 
     public const STAFF_EVENTS = [
@@ -31,7 +31,7 @@ final class Automation
         'send_failed' => 'An automatic send failed or was blocked',
         'booking_cancelled' => 'A customer cancelled a booking',
         'marked_lost' => 'A lead was marked Lost',
-        'ai_review_needed' => 'A customer reply needs an admin (AI reviews)',
+        'ai_review_needed' => 'A customer reply needs a human (Human Review Needed)',
         'booking_conflict' => 'A booking came in on an old link or for a busy worker',
     ];
 
@@ -75,7 +75,7 @@ final class Automation
         return [
             'reminder' => self::rule('email.reminder'),
             'final' => self::rule('email.final'),
-            'lost' => self::rule('email.lost'),
+            'monthly' => self::rule('email.monthly'),
             'sms_reminder' => self::rule('email.reminder') && self::rule('sms.reminder'),
         ];
     }
@@ -84,6 +84,6 @@ final class Automation
     {
         $gates = self::followUpGates();
 
-        return $gates['reminder'] || $gates['final'] || $gates['lost'];
+        return $gates['reminder'] || $gates['final'] || $gates['monthly'];
     }
 }

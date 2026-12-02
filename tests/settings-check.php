@@ -294,7 +294,7 @@ try {
     $section = 'Follow-ups';
     // =====================================================================
     $followForm = fn (array $change = []) => array_merge([
-        'reminder_after_hours' => 24, 'final_after_hours' => 72, 'lost_after_hours' => 96, 'min_hours_before_slot' => 3, 'lost_reason' => 'No reply to follow-ups',
+        'reminder_after_hours' => 24, 'final_after_hours' => 72, 'monthly_after_hours' => 96, 'min_hours_before_slot' => 3, 'lost_reason' => 'No reply to follow-ups',
     ], $change);
     $call('PUT', route('admin.settings.txn.follow_ups.update', [], false), $followForm(['reminder_after_hours' => 12]));
     $check('Reminder hours saved', (int) config('follow_ups.reminder_after_hours') === 12);

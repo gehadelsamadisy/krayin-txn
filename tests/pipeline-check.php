@@ -145,15 +145,15 @@ try {
     // =====================================================================
     $section = 'Stages';
     // =====================================================================
-    $mainOrder = ['new', 'needs-review', 'contacted', 'appointment-set', 'appointment-canceled', 'prospect', 'negotiation', 'won', 'lost'];
-    $roofOrder = ['new', 'needs-review', 'waiting-roof-report', 'roof-report-received', 'contacted', 'appointment-set', 'appointment-canceled', 'prospect', 'negotiation', 'won', 'lost'];
-    $check('Main pipeline: 9 stages in order', array_slice($codes($defaultId), 0, 9) === $mainOrder, json_encode($codes($defaultId)));
-    $check('Roof pipeline exists with its 11 stages in order', $roofId > 0 && array_slice($codes($roofId), 0, 11) === $roofOrder, json_encode($roofId ? $codes($roofId) : []));
+    $mainOrder = ['new', 'needs-review', 'contacted', 'appointment-set', 'appointment-canceled', 'prospect', 'negotiation', 'won', 'monthly-emails', 'lost'];
+    $roofOrder = ['new', 'needs-review', 'waiting-roof-report', 'roof-report-received', 'contacted', 'appointment-set', 'appointment-canceled', 'prospect', 'negotiation', 'won', 'monthly-emails', 'lost'];
+    $check('Main pipeline: 10 stages in order', array_slice($codes($defaultId), 0, 10) === $mainOrder, json_encode($codes($defaultId)));
+    $check('Roof pipeline exists with its 12 stages in order', $roofId > 0 && array_slice($codes($roofId), 0, 12) === $roofOrder, json_encode($roofId ? $codes($roofId) : []));
 
     $expectedNames = [
         'new' => 'Raw Lead', 'needs-review' => 'Needs Review', 'contacted' => 'Contacted',
         'appointment-set' => 'Appointment Scheduled', 'appointment-canceled' => 'Canceled',
-        'prospect' => 'Visit Done', 'negotiation' => 'Estimate Sent', 'won' => 'Won - Job Sold', 'lost' => 'Lost',
+        'prospect' => 'Visit Done', 'negotiation' => 'Estimate Sent', 'won' => 'Won - Job Sold', 'monthly-emails' => 'Monthly Emails', 'lost' => 'Lost',
     ];
     foreach ([$defaultId => 'Main', $roofId => 'Roof'] as $pipelineId => $label) {
         $actual = array_intersect_key($names($pipelineId), $expectedNames);

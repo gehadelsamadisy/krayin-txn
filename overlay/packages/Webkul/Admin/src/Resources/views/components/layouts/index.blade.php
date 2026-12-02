@@ -288,7 +288,7 @@
     @stack('scripts')
 
     {{-- TXN: unread messages on every page: red counts on the sidebar's Workers chat, Yelp messages,
-         SMS messages and Mail items, kept up to date (no popups). One small request (UnreadController)
+         SMS messages, Mail and Human Review Needed (replies + new leads waiting for a person) items, kept up to date (no popups). One small request (UnreadController)
          every N seconds while the tab is in front; only the sections this user's role may open.
          Settings > TXN Settings > Automation > Field visits. The Workers chat page also calls
          window.txnWorkersChatBadge(n) when it updates live. --}}
@@ -299,7 +299,7 @@
         <script>
             (() => {
                 // Sidebar path of each section (page toolbars and chat lists keep their own counts).
-                const SECTIONS = { workers_chat: '/contacts/workers-chat', yelp: '/leads/yelp-messages', sms: '/leads/sms-messages', mail: '/mail' };
+                const SECTIONS = { workers_chat: '/contacts/workers-chat', yelp: '/leads/yelp-messages', sms: '/leads/sms-messages', mail: '/mail', reviews: '/leads/ai-reviews' };
                 const URL_UNREAD = @json(route('admin.txn.unread'));
                 const LIVE = @json((bool) config('automation.visits.message_popups', true));
                 const EVERY = Math.max(5, Number(@json((int) config('automation.visits.popup_check_seconds', 10))) || 10) * 1000;

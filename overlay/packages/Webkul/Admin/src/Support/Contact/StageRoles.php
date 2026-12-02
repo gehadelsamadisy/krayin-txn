@@ -32,6 +32,8 @@ final class StageRoles
 
     public const CANCELED = 'appointment-canceled';
 
+    public const MONTHLY_EMAILS = 'monthly-emails';
+
     /** Role => [label, what the automation does with it]. Order = settings screen order. */
     public const ROLES = [
         self::NEW => ['New lead', 'Imported leads land here; the lead check moves a fixed lead back here.'],
@@ -41,10 +43,11 @@ final class StageRoles
         self::CONTACTED => ['Contacted', 'Sending a booking link moves the lead here; follow-ups run on leads here.'],
         self::SCHEDULED => ['Appointment scheduled', 'A Cal.com booking or reschedule moves the lead here.'],
         self::CANCELED => ['Canceled', 'A Cal.com cancellation moves the lead here.'],
+        self::MONTHLY_EMAILS => ['Monthly emails', 'Follow-ups move a lead here from Contacted when it still has not booked at the hand-over hour (Follow-ups); the monthly email reaches it here until the customer unsubscribes.'],
     ];
 
     /** Roles every pipeline that receives leads needs, for the warnings on the settings screen. */
-    public const REQUIRED = [self::NEW, self::NEEDS_REVIEW, self::CONTACTED, self::SCHEDULED, self::CANCELED];
+    public const REQUIRED = [self::NEW, self::NEEDS_REVIEW, self::CONTACTED, self::SCHEDULED, self::CANCELED, self::MONTHLY_EMAILS];
 
     public static function label(?string $role): string
     {

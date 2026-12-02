@@ -38,9 +38,9 @@ return [
         'route' => ['admin.leads.event_log', 'admin.leads.event_log.export'],
         'sort' => 5,
     ], [
-        // TXN: Leads > Scheduled messages (follow-up schedule).
+        // TXN: Leads > Scheduled Follow Ups (follow-up schedule).
         'key' => 'leads.scheduled',
-        'name' => 'Scheduled messages',
+        'name' => 'Scheduled Follow Ups',
         'route' => ['admin.leads.scheduled'],
         'sort' => 6,
     ], [
@@ -74,10 +74,17 @@ return [
         'route' => ['admin.leads.sms_messages'],
         'sort' => 2.4,
     ], [
-        // TXN: Leads > AI reviews (customer replies the AI could not act on, or
-        // bookings waiting while the AI booking guard is on).
+        // TXN: the "Scheduled Follow Ups" sidebar item. The page it opens still
+        // needs the Scheduled Follow Ups permission under Leads.
+        'key' => 'scheduled_follow_ups',
+        'name' => 'Scheduled Follow Ups (sidebar)',
+        'route' => 'admin.leads.scheduled.go',
+        'sort' => 2.45,
+    ], [
+        // TXN: Human Review Needed (customer replies and new leads a person
+        // has to handle; table txn_ai_reviews + leads in Needs review).
         'key' => 'ai_reviews',
-        'name' => 'AI reviews',
+        'name' => 'Human Review Needed',
         'route' => ['admin.leads.ai_reviews'],
         'sort' => 2.5,
     ], [

@@ -13,9 +13,12 @@ use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Contact\Models\Person;
 
 /**
- * Leads > AI reviews (txn_ai_reviews): customer replies the AI booking engine
- * handed to a person: a booking waiting while the AI booking guard is on, or
- * anything that looked wrong (reason on each row). Approve books the chosen
+ * Human Review Needed (sidebar; route admin.leads.ai_reviews): what waits for
+ * a person (Support\Contact\HumanReview):
+ *  - new leads with a problem (stage with the Needs review role: out of area,
+ *    missing service, address not found ...), with the lead check's reason;
+ *  - customer replies the AI handed over (txn_ai_reviews): a chosen time, a
+ *    question, details, anything unclear, or anything while the AI guard is on. Approve books the chosen
  * time in Cal.com and sends the confirmation (ReplyBookingEngine::decide);
  * "Mark handled" closes it without booking (staff answered themselves).
  */
@@ -79,6 +82,7 @@ class AiReviewsController extends Controller
             'guardOn' => (bool) config('txn.guard_ai_booking', true),
             'canDecide' => bouncer()->hasPermission('ai_reviews.decide'),
             'channels' => ReplyBookingEngine::CHANNELS,
+            'problemLeads' => in_array($status, ['pending', 'all'], true) ? \Webkul\Admin\Support\Contact\HumanReview::problemLeads() : collect(),
         ]);
     }
 

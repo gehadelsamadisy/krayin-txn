@@ -32,6 +32,8 @@ Route::controller(\Webkul\Admin\Http\Controllers\Lead\EventLogController::class)
 // Leads > Scheduled messages: the follow-up schedule (MessageScheduler).
 Route::controller(\Webkul\Admin\Http\Controllers\Lead\ScheduledMessagesController::class)->prefix('leads/scheduled')->group(function () {
     Route::get('', 'index')->name('admin.leads.scheduled');
+    // Sidebar "Scheduled Follow Ups" (own permission): straight to the page above.
+    Route::get('go', 'go')->name('admin.leads.scheduled.go');
 
     Route::post('{id}/cancel', 'cancel')->name('admin.leads.scheduled.cancel');
 

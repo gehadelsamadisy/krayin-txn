@@ -30,7 +30,7 @@
                 <h1>Waiting for booking</h1>
                 <p>Customers who were sent a booking link (lead in Contacted) and haven't booked yet: when and how the link went out, the times offered, where the follow-ups stand and what happens next.</p>
             </div>
-            <a href="{{ route('admin.leads.scheduled') }}" class="secondary-button">Scheduled messages</a>
+            <a href="{{ route('admin.leads.scheduled') }}" class="secondary-button">Scheduled Follow Ups</a>
             <a href="{{ route('admin.leads.index') }}" class="secondary-button">Back to leads</a>
         </div>
 

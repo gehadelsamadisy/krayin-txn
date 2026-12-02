@@ -27,7 +27,7 @@ return [
         // Sent with the 24h reminder when the SMS engine's "Reminder text" is on.
         'reminder' => 'Hi {first_name}, {signature} here. Your free estimate times are still open: {link}',
         // With the 72h final email (SMS engine, "Final text").
-        'final' => 'Hi {first_name}, {signature} checking in one last time about your {service} request. If you still need help, call or text us at {rep_cell}.',
+        'final' => "Hi {first_name}, {signature} checking in about your {service} request. No problem if the times didn't work. Message us anytime and we'll send you new times.",
         // When a booked visit is cancelled (SMS engine, "Cancellation text"; BookingEmail::appointmentChange).
         'cancelled' => "Hi {first_name}, your appointment on {appointment_date} at {appointment_time} has been canceled. If you'd like to reschedule your free, no-obligation estimate, just reply here and we'll find a time that works. - {signature}",
         // When a booked visit is moved (BookingEmail::appointmentChange).
@@ -44,7 +44,7 @@ return [
         'Roof replacement' => [
             'booking_link' => "Hi {first_name}, this is {signature} about your roof replacement request. Pick a time for your free on-site roof inspection here: {link} We'll ask for the property address so we can pull the ROOFR or EagleView report. Have an insurance or inspection report? Just reply with it.",
             'reminder' => 'Hi {first_name}, {signature} here about your roof replacement request. Your free roof inspection times are still open: {link} Have an insurance or inspection report? Just reply with it.',
-            'final' => "Hi {first_name}, {signature} checking in one last time about your roof replacement request. If you still need help, just reply here and we'll get your free on-site roof inspection scheduled.",
+            'final' => "Hi {first_name}, {signature} checking in about your roof replacement request. No problem if the times didn't work. Message us anytime and we'll send you new times for your free on-site roof inspection.",
         ],
     ],
 ];

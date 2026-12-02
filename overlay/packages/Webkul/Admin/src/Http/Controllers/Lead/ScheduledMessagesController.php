@@ -19,6 +19,12 @@ class ScheduledMessagesController extends Controller
 {
     public function __construct(private MessageScheduler $scheduler) {}
 
+    /** Sidebar "Scheduled Follow Ups" (permission scheduled_follow_ups): opens the page below. */
+    public function go(): RedirectResponse
+    {
+        return redirect()->route('admin.leads.scheduled');
+    }
+
     public function index(Request $request): View
     {
         $status = in_array($request->query('status'), ['pending', 'sent', 'cancelled', 'failed', 'all'], true) ? $request->query('status') : 'pending';

@@ -1,7 +1,7 @@
-{{-- Leads > Scheduled messages (ScheduledMessagesController, MessageScheduler). Styles: settings/txn/partials/tc-styles (.tc). --}}
+{{-- Scheduled Follow Ups (ScheduledMessagesController, MessageScheduler). Styles: settings/txn/partials/tc-styles (.tc). --}}
 <x-admin::layouts>
     <x-slot:title>
-        Scheduled messages
+        Scheduled Follow Ups
     </x-slot>
 
     @include('admin::settings.txn.partials.tc-styles')
@@ -15,8 +15,8 @@
             <span class="tc-top-icon">@include('admin::settings.txn.partials.icon', ['name' => 'clock', 'size' => 22])</span>
             <div class="tc-top-text">
                 <span class="tc-crumb">Leads</span>
-                <h1>Scheduled messages</h1>
-                <p>Every follow-up planned after a booking link, with its exact time. Each one goes out at that time, unless the customer books, the lead leaves Contacted, a newer link is sent or the step is switched off; then it is cancelled with the reason.</p>
+                <h1>Scheduled Follow Ups</h1>
+                <p>Every follow-up planned after a booking link, with its exact time (reminder, final message, move to Monthly emails). Each one goes out at that time, unless the customer books, the lead leaves Contacted, a newer link is sent or the step is switched off; then it is cancelled with the reason.</p>
                 <div class="tc-stats">
                     <span class="tc-stat"><b>{{ (int) ($counts['pending'] ?? 0) }}</b> scheduled</span>
                     <span class="tc-stat"><b>{{ (int) ($counts['sent'] ?? 0) }}</b> sent</span>

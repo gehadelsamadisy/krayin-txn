@@ -102,15 +102,15 @@ Automation** (permission `settings.txn.automation`):
 | Engine | What it does when on |
 | --- | --- |
 | Master switch | Off = no engine does anything (staff buttons still work) |
-| Email engine | A **new** lead that passes the check (optionally also a Needs Review lead that gets fixed), in a chosen flow (default Standard), gets its booking link automatically: best times suggested, Cal.com link created, email, lead → Contacted, follow-ups scheduled. Never twice for a lead. Reminder / final email / mark Lost each on or off. Cancellation email when a customer cancels a booked visit (once, no follow-ups after it) |
+| Email engine | A **new** lead that passes the check (optionally also a Needs Review lead that gets fixed), in a chosen flow (default Standard), gets its booking link automatically: best times suggested, Cal.com link created, email, lead → Contacted, follow-ups scheduled. Never twice for a lead. Reminder / final message / move to Monthly emails each on or off. Cancellation email when a customer cancels a booked visit (once, no follow-ups after it) |
 | SMS engine | Texts the automatic booking link, the reminder, the final follow-up and the cancellation notice (requirements A7/A8: same channels as the first message; all on by default, only while the engine is on). Templates on Emails |
-| Staff notifications | Plain email to listed staff: lead needs review, out of area, no times found, automatic send failed/blocked, booking cancelled, lead marked Lost |
+| Staff notifications | Plain email to listed staff: lead needs review, out of area, no times found, automatic send failed/blocked, booking cancelled, lead marked Lost, a lead to review (customer reply on Human Review Needed; ticked by default since 2026-12-02), booking conflict |
 | Cal.com webhook (own switch) | `POST /txn/calcom-webhook`: bookings, reschedules and cancellations saved at once |
 
 **Follow-up schedule** (`txn_scheduled_messages`, `Support\Automation\MessageScheduler`):
 when a booking link is emailed with the Email engine on, each follow-up step
 that is on becomes an entry with its exact time (link time + the hours on
-Settings > Follow-ups): reminder, final email, mark Lost. Each pending entry
+Settings > Follow-ups): reminder, final message, move to Monthly emails. Each pending entry
 has a delayed job (`Jobs\SendScheduledMessage`, Laravel database queue,
 queue `txn-schedule`) that the always-running `krayin-queue` worker fires at
 that time. The entry is the truth: a job whose entry is no longer pending, or
@@ -123,9 +123,11 @@ Entries are **cancelled** (with the reason, in the event log) when the
 customer books (webhook or Sync), the lead leaves Contacted (any stage move)
 or is deleted, a newer link is sent, or the step / engine is switched off;
 switching it back on schedules the steps still ahead; new hours re-time the
-pending ones. **Leads > Scheduled messages** (permission `leads.scheduled`,
-actions `leads.scheduled.edit`) and a Scheduled card on each lead: see the
-entries, **Cancel**, **Send now**, **Change time**.
+pending ones. **Scheduled Follow Ups** (sidebar item, permission
+`scheduled_follow_ups`; the page needs `leads.scheduled`, actions
+`leads.scheduled.edit`; also the "Scheduled" tab on the Leads page) and a
+Scheduled card on each lead: see the entries, **Cancel**, **Send now**,
+**Change time**.
 **Leads > Waiting for booking** (permission `leads.waiting`): every lead in
 Contacted with when and how the link went out, the times offered, the
 follow-up state and the next scheduled step; filters (sent today / 7 days /
@@ -661,8 +663,18 @@ link was emailed:
 | When (no booking) | What happens |
 | --- | --- |
 | 24h | Reminder: a **new booking link with 3 freshly picked times**; the sent link is shut off (its Cal.com event type and schedule are deleted, so the URL no longer opens; `LinkRenewer`, setting "New link with fresh times in the reminder", on by default). If no new link can be made: the sent link's times still at least 3h away and still free; if none, "reply to this email" |
-| 72h | Final email: "if you still need help, reply here" (no times) |
-| 96h | Lead Contacted → Lost, lost reason "No reply to follow-ups" |
+| 72h | Final message, no link: "no problem if the times didn't work, message us anytime and we'll send you new times" |
+| 96h | Hand-over: lead Contacted → **Monthly emails** (stage role `monthly-emails`); nothing is sent, event `moved_to_monthly`, note on the lead. Since 2026-12-02 the follow-ups never mark a lead Lost |
+
+In Monthly emails the lead waits for the monthly bulk email (built later,
+with the Unsubscribe button; a lead becomes Lost only when the customer
+unsubscribes). A customer who asks for times at any point gets a new link with
+fresh times, the lead goes back to Contacted and the follow-ups start again;
+a booking moves it to Appointment Scheduled as usual. Migration
+`2026_12_02_000200_add_monthly_emails_stage` adds the stage before Lost in
+every pipeline with a Contacted stage, turns pending "Mark Lost" entries into
+"Move to Monthly emails" ones and keeps saved settings under the new keys
+(`follow_ups.monthly_after_hours`, `automation.email.monthly`).
 
 A sequence stops when the customer books (Cal.com is asked before anything is
 sent, so an unsynced booking counts), when the lead is no longer in
@@ -691,7 +703,7 @@ controller `Settings\TxnSettingsController`, migration
 | Company & sender | company name, rep name, rep cell, office phone, email accent colour, SMS signature |
 | Services | service list (keywords → category → flow; first match wins), each service's confirmation line, the line for other services |
 | Service area & scheduling | area centre (address looked up once, or lat/lon) and radius, out-of-area message (shown on out-of-area leads with a Copy button), slot times, times to offer, days ahead, minimum notice, visit length, most times per day, max extra drive, time zone (a change needs a ticked box: stored appointments keep their clock times); "Ranking & routes (advanced)": road times on/off, most points per road-times request, "near a job" minutes, extra drive counted as equal, road distance factor, average speed, routing server (OSRM), traffic factor outside rush hours, weekday rush hours (from / to / factor rows), drive back to start, days to reuse road routes. Company hours and holidays: Settings > TXN Settings > Working hours & holidays |
-| Follow-ups | reminder / final / Lost hours (must go up), hours before an offered time, Lost reason |
+| Follow-ups | reminder / final / move-to-Monthly-emails hours (must go up), hours before an offered time, new link in the reminder, Lost reason (kept for the unsubscribe step) |
 | Emails | every part of the booking-link, reminder (with / without times), final, cancellation and reschedule emails, and service-specific wording (below): per email subject, intro, closing; shared header, greeting, button label, plain-text link line, "button doesn't work" line, signature. Placeholders `{first_name}` `{service}` `{rep_name}` `{company}` `{rep_cell}` `{office_phone}` `{call}` `{timezone}`; `**bold**`; empty part = left out; live preview. Text message (SMS) sent with the booking link: one line, placeholders `{first_name}` `{signature}` `{company}` `{rep_name}` `{rep_cell}` `{service}` `{link}` (`{link}` required), preview with character and SMS-part count |
 
 How it works: a saved value is stored in `txn_settings` under its config path
@@ -763,13 +775,14 @@ The stages (migrations `2026_11_05_000100_add_txn_lead_stages`,
 | Visit Done | `prospect` | staff |
 | Estimate Sent | `negotiation` | staff |
 | Won - Job Sold | `won` | staff |
-| Lost | `lost` | follow-ups ran out (`txn:follow-ups`), or staff |
+| Monthly Emails | `monthly-emails` | follow-ups ran out with no booking (hand-over hour, default 96h) |
+| Lost | `lost` | staff (later: the customer unsubscribes from the monthly email) |
 
 **Stage rules (roles).** Since migration `2026_11_19_000100_create_txn_stage_roles`
 the automation finds its stages by **role**, not by name or code
 (`Support\Contact\StageRoles`, table `txn_stage_roles`). Roles: New lead, Needs
 review, Waiting for roof report, Roof report received, Contacted, Appointment
-scheduled, Canceled; Won and Lost stay Krayin's closing stages (by code). Admins
+scheduled, Canceled, Monthly emails; Won and Lost stay Krayin's closing stages (by code). Admins
 add, remove, rename and reorder stages in Settings > Pipelines and give roles in
 **Settings > TXN Settings > Stage rules** (one stage per role per pipeline;
 Waiting for roof report marks the roof pipeline). A stage without a role is
@@ -801,10 +814,10 @@ ones (by stage code, within the lead's own pipeline unless noted):
 | Lead check passed after a fix | Raw Lead, only from Needs Review |
 | Lead check: roof replacement | Roof Replacement pipeline → Waiting for Roof Report, only from Raw Lead or Needs Review |
 | Lead check: roof-pipeline lead whose service is no longer roof replacement | Default pipeline → Raw Lead |
-| Booking link emailed (not when sending failed) | Contacted, only from Raw Lead, Needs Review, Roof Report Received or Canceled |
+| Booking link emailed (not when sending failed) | Contacted, only from Raw Lead, Needs Review, Roof Report Received, Canceled or Monthly Emails |
 | Booking synced for the first time, or moved to another time | Appointment Scheduled |
 | Booking cancelled | Canceled |
-| Follow-ups ran out | Lost, only from Contacted |
+| Follow-ups ran out | Monthly Emails, only from Contacted |
 
 Visit Done, Estimate Sent and Won are set by staff on the board (Cal.com
 visits are read-only in Krayin). Each move is written to the lead's history
@@ -874,11 +887,17 @@ asking for times (intent `wants_times`: "when are you available?", "none of
 these work", "sorry I was busy") gets a **new link with fresh times**, the
 older link is shut off (`LinkRenewer`) and the follow-up cycle starts again
 from the new link. Everything else (a chosen time, details, questions,
-reschedule/cancel, anything unclear) goes to Leads > AI reviews, where an
-admin can still book a chosen time (Approve). **AI guard** (Safety,
+reschedule/cancel, anything unclear) goes to **Human Review Needed** (sidebar;
+route `admin.leads.ai_reviews`, permission `ai_reviews`, formerly "AI
+reviews"), where an admin can still book a chosen time (Approve). That page
+also lists **new leads with a problem** (Needs review stage, with the lead
+check's reason; `Support\Contact\HumanReview`). The sidebar item shows how
+many wait (replies + Needs review leads), lead cards on the Leads board whose
+reply waits get a **Needs reply** tag, and the staff email "A customer reply
+needs a human" is ticked by default. **AI guard** (Safety,
 `txn.guard_ai_booking`, on by default): the AI sends nothing except to the
-test contacts (`calcom.test_person_ids`); every message goes to AI reviews
-with what the AI would have sent. The AI no longer books, asks for details or
+test contacts (`calcom.test_person_ids`); every message goes to Human Review
+Needed with what the AI would have sent. The AI no longer books, asks for details or
 counts rounds (`max_rounds` / `max_detail_asks` are unused). The description
 below is the earlier behaviour, kept for reference.
 

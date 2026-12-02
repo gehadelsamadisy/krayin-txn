@@ -271,6 +271,16 @@
                                             @{{ element.type.name }}
                                         </div>
 
+                                        <!-- TXN: a customer reply waits on Human Review Needed (LeadController::get). Inline style: Krayin's Tailwind is precompiled. -->
+                                        <div
+                                            v-if="element.txn_needs_reply"
+                                            class="rounded-xl px-2 py-1 text-xs font-medium"
+                                            style="background: #fde8e6; color: #b42318; font-weight: 600;"
+                                            title="A customer reply waits on Human Review Needed"
+                                        >
+                                            Needs reply
+                                        </div>
+
                                         <!-- Tags -->
                                         <template v-for="tag in element.tags">
                                             {!! view_render_event('admin.leads.index.kanban.content.stage.body.card.tag.before') !!}

@@ -18,8 +18,10 @@ use Webkul\Lead\Models\Lead;
  *        off (LinkRenewer; follow_ups.new_link_each_follow_up). If no new link
  *        can be made: the sent link's still-open, still-free times, or a fresh
  *        link, or "call or text us" if no time can be offered
- *   72h  final: "if you still need help, call or text us"
- *   96h  the lead goes Contacted → Lost ("No reply to follow-ups")
+ *   72h  final: "message us anytime and we'll send you new times" (no link)
+ *   96h  hand-over: the lead goes Contacted → Monthly emails; nothing is
+ *        sent (the monthly bulk email reaches it there). Since 2026-12-02 the
+ *        follow-ups never mark a lead Lost.
  * A sequence stops when the customer books (checked in Cal.com before
  * anything is sent, so a booking not yet synced still counts), when the lead
  * is no longer in Contacted (booked and synced, or moved by staff), or when a
@@ -44,7 +46,7 @@ final class FollowUpService
      * no text, as before. Automation passes the engines' switches
      * (by hand: no texts; scheduled steps: runStep sets the SMS switches).
      */
-    private array $allow = ['reminder' => true, 'final' => true, 'lost' => true, 'sms_reminder' => false, 'sms_final' => false];
+    private array $allow = ['reminder' => true, 'final' => true, 'monthly' => true, 'sms_reminder' => false, 'sms_final' => false];
 
     /** A booking link was emailed: start its sequence; older open ones for the same lead/person stop. */
     public function start(Person $person, $lead, string $email, string $url): void
@@ -96,6 +98,11 @@ final class FollowUpService
             return ['status' => 'cancelled', 'reason' => $row->stop_reason ?: 'the follow-ups were stopped'];
         }
 
+        // A step that no longer exists ("Mark Lost", before 2026-12-02).
+        if (! isset($kinds[$scheduled->kind])) {
+            return ['status' => 'cancelled', 'reason' => 'this step no longer exists'];
+        }
+
         $person = Person::find($row->person_id);
         $leads = $this->contactedLeads($row, $person);
 
@@ -108,7 +115,7 @@ final class FollowUpService
         $done = match ($scheduled->kind) {
             'reminder' => $row->reminder_sent_at || $row->final_sent_at,
             'final' => (bool) $row->final_sent_at,
-            'lost' => (bool) $row->lost_at,
+            'monthly' => (bool) ($row->monthly_at ?? null),
             default => true,
         };
 
@@ -133,7 +140,7 @@ final class FollowUpService
         }
 
         $this->allow = [
-            'reminder' => true, 'final' => true, 'lost' => true,
+            'reminder' => true, 'final' => true, 'monthly' => true,
             'sms_reminder' => \Webkul\Admin\Support\Automation\Automation::rule('sms.reminder'),
             'sms_final' => \Webkul\Admin\Support\Automation\Automation::rule('sms.final'),
         ];
@@ -141,10 +148,10 @@ final class FollowUpService
         $line = match ($scheduled->kind) {
             'reminder' => $this->reminder($row, $person, $leads, false, CarbonImmutable::now()),
             'final' => $this->final($row, $person, $leads, false),
-            'lost' => $this->lost($row, $person, $leads, false),
+            'monthly' => $this->monthly($row, $person, $leads, false),
         };
 
-        return ['status' => 'sent', 'reason' => $line['result']];
+        return ['status' => $line['action'] === 'monthly_failed' ? 'failed' : 'sent', 'reason' => $line['result']];
     }
 
     /**
@@ -157,7 +164,7 @@ final class FollowUpService
     {
         $now ??= CarbonImmutable::now();
         $report = [];
-        $this->allow = array_merge(['reminder' => true, 'final' => true, 'lost' => true, 'sms_reminder' => false, 'sms_final' => false], $allow ?? []);
+        $this->allow = array_merge(['reminder' => true, 'final' => true, 'monthly' => true, 'sms_reminder' => false, 'sms_final' => false], $allow ?? []);
 
         // Follow-ups on the schedule (MessageScheduler) are sent by it, at their times.
         $scheduled = \Webkul\Admin\Support\Automation\MessageScheduler::ready();
@@ -187,9 +194,9 @@ final class FollowUpService
 
         $hours = CarbonImmutable::parse($row->link_sent_at)->diffInMinutes($now) / 60;
         // A step turned off (Automation) is passed over: with the final email
-        // off, Lost still comes at its hour.
+        // off, the hand-over to Monthly emails still comes at its hour.
         $action = match (true) {
-            ($row->final_sent_at || ! $this->allow['final']) && $this->allow['lost'] && $hours >= config('follow_ups.lost_after_hours') => 'lost',
+            ($row->final_sent_at || ! $this->allow['final']) && $this->allow['monthly'] && $hours >= config('follow_ups.monthly_after_hours') => 'monthly',
             ! $row->final_sent_at && $this->allow['final'] && $hours >= config('follow_ups.final_after_hours') => 'final',
             ! $row->reminder_sent_at && ! $row->final_sent_at && $this->allow['reminder'] && $hours >= config('follow_ups.reminder_after_hours') => 'reminder',
             default => null,
@@ -213,7 +220,7 @@ final class FollowUpService
         return match ($action) {
             'reminder' => $this->reminder($row, $person, $leads, $dryRun, $now),
             'final' => $this->final($row, $person, $leads, $dryRun),
-            'lost' => $this->lost($row, $person, $leads, $dryRun),
+            'monthly' => $this->monthly($row, $person, $leads, $dryRun),
         };
     }
 
@@ -396,24 +403,38 @@ final class FollowUpService
         };
     }
 
-    private function lost(object $row, Person $person, $leads, bool $dryRun): array
+    /**
+     * Hand-over (96 h by default): the lead moves Contacted → Monthly emails.
+     * Nothing is sent to the customer; the follow-ups end here and the monthly
+     * bulk email reaches the lead in that stage. A lead whose pipeline has no
+     * Monthly emails stage stays in Contacted (the step fails, with the reason).
+     */
+    private function monthly(object $row, Person $person, $leads, bool $dryRun): array
     {
         if ($dryRun) {
-            return $this->line($row, $person, $leads, 'lost', 'would mark '.$leads->count().' lead(s) Lost');
+            return $this->line($row, $person, $leads, 'monthly', 'would move '.$leads->count().' lead(s) to Monthly emails');
         }
 
-        $moved = $leads->filter(fn ($lead) => $this->stages->lost($lead, config('follow_ups.lost_reason')))->count();
-        DB::table('txn_follow_ups')->where('id', $row->id)->update(['lost_at' => now(), 'updated_at' => now()]);
+        $moved = $leads->filter(fn ($lead) => $this->stages->monthlyEmails($lead))->values();
 
-        foreach ($leads as $lead) {
-            PipelineEvents::record('marked_lost', 'Marked '.($lead->title ?: "lead {$lead->id}").' Lost: '.config('follow_ups.lost_reason'), ['reason' => config('follow_ups.lost_reason')], $lead, $person);
+        if ($moved->isEmpty()) {
+            $reason = 'no stage has the Monthly emails role in this pipeline (Settings > TXN Settings > Stage rules); the lead stays in Contacted';
+            PipelineEvents::record('automation_failed', 'Could not move '.PipelineEvents::name($person).'\'s lead to Monthly emails: '.$reason, [], $leads->first(), $person);
 
-            // Staff notifications (if on): "A lead was marked Lost".
-            app(\Webkul\Admin\Support\Automation\StaffNotifier::class)->notify('marked_lost', 'Marked Lost: '.($lead->title ?: "lead {$lead->id}"),
-                PipelineEvents::name($person)."'s lead was marked Lost after the follow-ups: ".config('follow_ups.lost_reason').'.', $lead, $person);
+            return $this->line($row, $person, $leads, 'monthly_failed', $reason);
         }
 
-        return $this->line($row, $person, $leads, 'lost', "{$moved} lead(s) marked Lost");
+        DB::table('txn_follow_ups')->where('id', $row->id)->update([
+            'monthly_at' => now(), 'stopped_at' => now(), 'stop_reason' => 'Moved to Monthly emails', 'updated_at' => now(),
+        ]);
+
+        foreach ($moved as $lead) {
+            PipelineEvents::record('moved_to_monthly', 'Moved '.($lead->title ?: "lead {$lead->id}").' to Monthly emails: no booking after the follow-ups', [], $lead, $person);
+        }
+
+        $this->note($person, $moved, 'Moved to Monthly emails', 'No booking after the follow-ups, so the lead moved to Monthly emails. It gets the monthly email until the customer unsubscribes. If the customer asks for times, they get a new link and the follow-ups start again.');
+
+        return $this->line($row, $person, $moved, 'monthly', $moved->count().' lead(s) moved to Monthly emails');
     }
 
     private function stop(object $row, ?Person $person, $leads, bool $dryRun, string $reason): array
@@ -490,7 +511,7 @@ final class FollowUpService
     private function nextDue(object $row): CarbonImmutable
     {
         $hours = match (true) {
-            (bool) $row->final_sent_at => config('follow_ups.lost_after_hours'),
+            (bool) $row->final_sent_at => config('follow_ups.monthly_after_hours'),
             (bool) $row->reminder_sent_at => config('follow_ups.final_after_hours'),
             default => config('follow_ups.reminder_after_hours'),
         };

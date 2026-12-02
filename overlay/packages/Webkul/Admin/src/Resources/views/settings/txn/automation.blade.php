@@ -69,9 +69,9 @@
 
                     <div class="tc-options">
                         <span class="tc-label">Follow-ups <span class="tc-sublabel">(hours on <a href="{{ route('admin.settings.txn.follow_ups') }}" style="color: var(--tc-brand);">Follow-ups</a>; each one is scheduled at its exact time, see below)</span></span>
-                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.reminder', 'help' => 'At the reminder hour: the still-open times, or a fresh link with new times.'])
-                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.final', 'help' => 'At the final hour: "If you still need help, call or text us."'])
-                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.lost', 'help' => 'At the Lost hour: only leads still in Contacted, with the Lost reason from Follow-ups.'])
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.reminder', 'help' => 'At the reminder hour: a new link with fresh times (the earlier link is shut off), or the still-open times if that is off on Follow-ups.'])
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.final', 'help' => 'At the final hour, no link: "Message us anytime and we\'ll send you new times." Wording on Emails.'])
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.monthly', 'help' => 'At the hand-over hour: a lead still in Contacted moves to the Monthly emails stage. Nothing is sent; leads are never marked Lost.'])
                     </div>
 
                     <div class="tc-options">
@@ -342,16 +342,16 @@
                     'icon' => 'sparkle',
                     'title' => $engines['ai'][0],
                     'text' => $engines['ai'][1],
-                    'aside' => (bouncer()->hasPermission('ai_reviews') ? '<a href="'.e(route('admin.leads.ai_reviews')).'" class="tc-btn">AI reviews'.($aiPending ? ' ('.$aiPending.')' : '').'</a> ' : '').'<span class="tc-status '.($aiOn ? 'is-on">Working' : 'is-off">Off').'</span>',
+                    'aside' => (bouncer()->hasPermission('ai_reviews') ? '<a href="'.e(route('admin.leads.ai_reviews')).'" class="tc-btn">Human Review Needed'.($aiPending ? ' ('.$aiPending.')' : '').'</a> ' : '').'<span class="tc-status '.($aiOn ? 'is-on">Working' : 'is-off">Off').'</span>',
                 ])
                 <div class="tc-body">
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.ai.enabled', 'switchLabel' => 'Read customer replies with AI'])
 
                     <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])
                         <span>
-                            The AI only sends times: to a customer who writes before being offered any, and to any reply asking for times (a new link with fresh times; the old link is shut off and the follow-ups start again). Everything else (a chosen time, details, questions, moves, cancellations, anything unclear) waits on Leads > AI reviews for a person.
+                            The AI only sends times: to a customer who writes before being offered any, and to any reply asking for times (a new link with fresh times; the old link is shut off and the follow-ups start again). Everything else (a chosen time, details, questions, moves, cancellations, anything unclear) waits on Human Review Needed for a person.
                             The <strong>AI guard</strong> (Safety) is <strong>{{ $aiGuardOn ? 'on' : 'off' }}</strong>:
-                            {{ $aiGuardOn ? 'the AI sends nothing except to the test contacts; every reply goes to AI reviews with what the AI would have sent.' : 'the AI sends times to customers as described.' }}
+                            {{ $aiGuardOn ? 'the AI sends nothing except to the test contacts; every reply goes to Human Review Needed with what the AI would have sent.' : 'the AI sends times to customers as described.' }}
                             Replies are read only while the Yelp, Email replies or Incoming texts intake above is on. The answers go out through the same channel and its guard.
                         </span>
                     </p>
@@ -420,7 +420,7 @@
                     'icon' => 'clock',
                     'title' => 'The schedule',
                     'text' => 'When a booking link is emailed, each follow-up above that is on becomes an entry with its exact time ("Reminder to Jane, Thu 10:14 AM") and goes out at that time.',
-                    'aside' => bouncer()->hasPermission('leads.scheduled') ? '<a href="'.e(route('admin.leads.scheduled')).'" class="tc-btn">Scheduled messages</a>' : '',
+                    'aside' => bouncer()->hasPermission('leads.scheduled') ? '<a href="'.e(route('admin.leads.scheduled')).'" class="tc-btn">Scheduled Follow Ups</a>' : '',
                 ])
                 <div class="tc-body">
                     <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])

@@ -2,7 +2,7 @@
      Data: $rows (txn_scheduled_messages + person_name, lead_title), $scheduler (MessageScheduler), $canEdit, optional $showCustomer (default true). --}}
 @php
     $tz = config('slot_finder.timezone');
-    $kindIcon = ['reminder' => 'bell', 'final' => 'mail', 'lost' => 'tag'];
+    $kindIcon = ['reminder' => 'bell', 'final' => 'mail', 'monthly' => 'calendar', 'lost' => 'tag'];
     $statusClass = ['pending' => 'is-on', 'sending' => 'is-warn', 'sent' => 'is-off', 'cancelled' => 'is-off', 'failed' => 'is-warn'];
     $statusText = ['pending' => 'Scheduled', 'sending' => 'Sending…', 'sent' => 'Sent', 'cancelled' => 'Cancelled', 'failed' => 'Failed'];
 @endphp

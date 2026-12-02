@@ -60,6 +60,11 @@ final class UnreadCounts
             });
         }
 
+        // Human Review Needed: replies and new leads waiting for a person (count only, no popup).
+        if (bouncer()->hasPermission('ai_reviews')) {
+            $sections['reviews'] = self::safe(fn () => [\Webkul\Admin\Support\Contact\HumanReview::count(), null]);
+        }
+
         return $sections;
     }
 

@@ -473,7 +473,7 @@ final class ReplyBookingEngine
     }
 
     // =========================================================================
-    // Admin review (Leads > AI reviews)
+    // Human review (sidebar: Human Review Needed; table txn_ai_reviews)
     // =========================================================================
 
     public function review(string $kind, string $reason, array $reply, ?object $link, ?Lead $lead, Person $person, array $result = [], ?string $slot = null): int
@@ -498,10 +498,10 @@ final class ReplyBookingEngine
             'updated_at' => now(),
         ]);
 
-        PipelineEvents::record('ai_review_created', 'Sent to AI reviews: '.PipelineEvents::name($person).' — '.$reason, ['review_id' => $id, 'kind' => $kind, 'slot' => $slot], $lead, $person);
+        PipelineEvents::record('ai_review_created', 'Sent to Human Review Needed: '.PipelineEvents::name($person).' — '.$reason, ['review_id' => $id, 'kind' => $kind, 'slot' => $slot], $lead, $person);
 
-        $this->staff->notify('ai_review_needed', 'AI review needed: '.PipelineEvents::name($person),
-            "A customer reply needs a person.\n\nReason: {$reason}\nMessage: ".mb_strimwidth((string) $reply['text'], 0, 500, '…')
+        $this->staff->notify('ai_review_needed', 'Lead to review: '.PipelineEvents::name($person),
+            "A lead needs to be reviewed by a person (Human Review Needed).\n\nReason: {$reason}\nMessage: ".mb_strimwidth((string) $reply['text'], 0, 500, '…')
             ."\n\nOpen: ".route('admin.leads.ai_reviews'), $lead, $person);
 
         return $id;
@@ -526,7 +526,7 @@ final class ReplyBookingEngine
         $lead = $review->lead_id ? Lead::query()->find($review->lead_id) : null;
         $close = function (string $status, string $result) use ($reviewId, $userId, $lead, $person) {
             DB::table('txn_ai_reviews')->where('id', $reviewId)->update(['status' => $status, 'decided_by' => $userId, 'decided_at' => now(), 'result' => mb_substr($result, 0, 300), 'updated_at' => now()]);
-            PipelineEvents::record('ai_review_decided', "AI review {$status}: {$result}", ['review_id' => $reviewId], $lead, $person);
+            PipelineEvents::record('ai_review_decided', "Human review {$status}: {$result}", ['review_id' => $reviewId], $lead, $person);
         };
 
         if ($decision === 'reject') {

@@ -120,19 +120,25 @@ class LeadController extends Controller
 
             $data[$stage->sort_order] = (new StageResource($stage))->jsonSerialize();
 
+            $cards = LeadResource::collection($paginator = $query->with([
+                'tags',
+                'type',
+                'source',
+                'user',
+                'person',
+                'person.organization',
+                'pipeline',
+                'pipeline.stages',
+                'stage',
+                'attribute_values',
+            ])->paginate(10))->resolve();
+
+            // TXN: "Needs reply" on cards whose customer reply waits on Human Review Needed.
+            $waiting = \Webkul\Admin\Support\Contact\HumanReview::leadsWithPendingReply(array_map(fn ($card) => (int) $card['id'], $cards));
+            $cards = array_map(fn ($card) => $card + ['txn_needs_reply' => in_array((int) $card['id'], $waiting, true)], $cards);
+
             $data[$stage->sort_order]['leads'] = [
-                'data' => LeadResource::collection($paginator = $query->with([
-                    'tags',
-                    'type',
-                    'source',
-                    'user',
-                    'person',
-                    'person.organization',
-                    'pipeline',
-                    'pipeline.stages',
-                    'stage',
-                    'attribute_values',
-                ])->paginate(10)),
+                'data' => $cards,
 
                 'meta' => [
                     'current_page' => $paginator->currentPage(),

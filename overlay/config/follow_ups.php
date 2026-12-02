@@ -2,16 +2,19 @@
 
 // Follow-ups after a booking link is emailed (Support\Contact\FollowUpService,
 // run with `php artisan txn:follow-ups`). Hours count from when the link was
-// emailed. Requirements §8: 24h reminder, 72h final, then Lost Lead.
+// emailed: 24h reminder (new link), 72h final (no link), then the hand-over
+// to Monthly emails. Since 2026-12-02 leads are never marked Lost here.
 return [
     'reminder_after_hours' => (int) env('FOLLOW_UP_REMINDER_HOURS', 24),
     'final_after_hours' => (int) env('FOLLOW_UP_FINAL_HOURS', 72),
     // No booking this long after the link was emailed (after the final
-    // follow-up) → the lead is marked Lost.
-    'lost_after_hours' => (int) env('FOLLOW_UP_LOST_HOURS', 96),
+    // follow-up) → the lead moves Contacted → Monthly emails (nothing sent).
+    'monthly_after_hours' => (int) env('FOLLOW_UP_MONTHLY_HOURS', 96),
     // A still-open time in the original link counts only if it starts at
     // least this long after the reminder is sent.
     'min_hours_before_slot' => (int) env('FOLLOW_UP_MIN_HOURS_BEFORE_SLOT', 3),
+    // Written on a lead Krayin closes as Lost (LeadStageService::lost). The
+    // follow-ups no longer do; kept for the unsubscribe step (bulk email).
     'lost_reason' => 'No reply to follow-ups',
     // The reminder brings a NEW booking link with freshly picked times and the
     // earlier link is shut off (Support\Contact\LinkRenewer). Off = the
