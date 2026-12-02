@@ -154,7 +154,8 @@ final class AppointmentService
                 'is_done' => false,
                 'user_id' => auth()->guard('user')->id() ?: ($person->user_id ?: config('calcom.activity_user_id')),
                 'worker_id' => $worker->id,
-                'additional' => json_encode(['txn' => ['kind' => 'manual_booking']]),
+                // booked_at: when it was booked (the visit reminder only goes to visits booked well ahead).
+                'additional' => json_encode(['txn' => ['kind' => 'manual_booking', 'booked_at' => now()->toIso8601String()]]),
             ]);
 
             $activity->workers()->sync([$worker->id]);
@@ -258,6 +259,8 @@ final class AppointmentService
 
             // The new hour comes off the other open booking links.
             app(LinkSlotCloser::class)->forActivity($activity->fresh(), 'rescheduled');
+            // The visit reminder follows the new time (Cal.com moves do this through txn.booking.changed).
+            app(\Webkul\Admin\Support\Automation\VisitReminder::class)->bookingChanged('rescheduled', $activity);
 
             $this->record('booking_rescheduled', ($person ? PipelineEvents::name($person) : 'Visit').' moved by '.$this->staffName().' from '.$oldFrom->format('D M j, g:i A').' to '.$start->format('D M j, g:i A')." with {$worker->name}", $activity, $person, $lead);
         }
@@ -319,6 +322,8 @@ final class AppointmentService
             if ($person) {
                 $this->workerMail->cancelled($activity, $person, $workerIds);
             }
+
+            app(\Webkul\Admin\Support\Automation\VisitReminder::class)->bookingChanged('cancelled', $activity);
 
             $this->record('booking_cancelled', ($person ? PipelineEvents::name($person) : 'Visit').' on '.CarbonImmutable::parse($activity->schedule_from)->format('D M j, g:i A').' cancelled by '.$this->staffName(), $activity, $person, $lead);
         }

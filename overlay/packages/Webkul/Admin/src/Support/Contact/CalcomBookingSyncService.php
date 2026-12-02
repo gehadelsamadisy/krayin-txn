@@ -139,6 +139,8 @@ final class CalcomBookingSyncService
             // The name only: customer email addresses are never stored here.
             'attendee'      => data_get($booking, 'attendees.0.name'),
             'updated_at'    => $booking['updatedAt'] ?? null,
+            // When the customer booked (the visit reminder only goes to visits booked well ahead).
+            'created_at'    => $booking['createdAt'] ?? ($existingCalcomData['created_at'] ?? null),
         ];
 
         if ($hasWorkerOverride) {

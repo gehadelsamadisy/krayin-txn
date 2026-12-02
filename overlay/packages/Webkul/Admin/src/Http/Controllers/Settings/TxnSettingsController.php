@@ -498,6 +498,13 @@ class TxnSettingsController extends Controller
             $values["follow_ups.{$name}"] = $request->input($name);
         }
 
+        // Visit reminder hours (only when the form has them).
+        foreach (['visit_reminder_before_hours', 'visit_reminder_min_lead_hours'] as $name) {
+            if ($request->has($name)) {
+                $values["follow_ups.{$name}"] = $request->input($name);
+            }
+        }
+
         if ($request->has('new_link_each_follow_up')) {
             $values['follow_ups.new_link_each_follow_up'] = $request->input('new_link_each_follow_up') === '1';
         }
@@ -524,7 +531,7 @@ class TxnSettingsController extends Controller
             $values['sms.templates.booking_link'] = (string) $request->input('sms_booking_link', '');
         }
 
-        foreach (['sms_reminder' => 'reminder', 'sms_final' => 'final', 'sms_cancelled' => 'cancelled', 'sms_rescheduled' => 'rescheduled', 'sms_confirmed' => 'confirmed'] as $input => $template) {
+        foreach (['sms_reminder' => 'reminder', 'sms_final' => 'final', 'sms_cancelled' => 'cancelled', 'sms_rescheduled' => 'rescheduled', 'sms_confirmed' => 'confirmed', 'sms_visit_reminder' => 'visit_reminder'] as $input => $template) {
             if ($request->has($input)) {
                 $values["sms.templates.{$template}"] = (string) $request->input($input, '');
             }
@@ -613,6 +620,7 @@ class TxnSettingsController extends Controller
             'cancelled' => ['Cancellation', $sample('cancelled', [], null)],
             'rescheduled' => ['Appointment moved', $sample('rescheduled', [], null)],
             'confirmed' => ['Booking confirmation', $sample('confirmed', [], null)],
+            'visit_reminder' => ['Visit reminder', $sample('visit_reminder', [], null)],
         ];
 
         return $this->serviceWordingExtras() + [

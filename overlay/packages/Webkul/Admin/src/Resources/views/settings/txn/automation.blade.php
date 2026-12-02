@@ -78,6 +78,7 @@
                         <span class="tc-label">When a customer cancels</span>
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.cancel_notice', 'help' => '"Your appointment on … has been canceled. To reschedule, call or text us." Once, no follow-ups after it. Wording on Emails.'])
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.confirmation', 'help' => 'When a visit is booked (booking link, AI reply or staff): "Your free estimate is booked for … at … at (address)". Cal.com\'s own email does not always show the time (Yelp\'s inbox drops it). Wording on the Emails screen.'])
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.visit_reminder', 'help' => '"We\'re coming": a message before the visit (Yelp chat for Yelp customers, otherwise email), only for visits booked well ahead. Hours on Follow-ups, wording on Emails. Off by default.'])
                     </div>
                 </div>
             </section>
@@ -97,6 +98,7 @@
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.reminder', 'help' => 'With the reminder email (needs the Email engine\'s reminder on).'])
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.final', 'help' => 'With the final email (needs the Email engine\'s final email on).'])
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.cancel_notice', 'help' => 'When a customer cancels a booked visit.'])
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.sms.visit_reminder', 'help' => 'A text with the "we\'re coming" reminder (it also works without the email one). Off by default.'])
                         <p class="tc-help">The wording of every text is on Settings &gt; TXN Settings &gt; Emails. The requirements send the follow-ups on the same channels as the first message, so the texts are on by default (they only go out while this engine is on).</p>
                     </div>
                 </div>

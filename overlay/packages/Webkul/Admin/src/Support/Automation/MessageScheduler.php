@@ -25,6 +25,10 @@ use Webkul\Admin\Support\Contact\PipelineEvents;
  * "txn-schedule") that fires at due_at. The row is the truth: a job whose row
  * is no longer pending, or whose time was changed, does nothing.
  *
+ * Also the "we're coming" visit reminder (kind visit_reminder, with
+ * activity_id instead of follow_up_id; VisitReminder): same queue, same page,
+ * but none of the follow-up cancellations below touch it.
+ *
  * Rows are cancelled (with the reason) when the customer books, the lead
  * leaves Contacted, a newer link is sent, or the step / engine is switched
  * off; switching it on again schedules the steps still in the future. Staff
@@ -99,6 +103,18 @@ final class MessageScheduler
         return CarbonImmutable::parse($followUp->link_sent_at)->addHours((int) config(self::KINDS[$kind][1]));
     }
 
+    /** Queues the job for a row made elsewhere (VisitReminder). */
+    public function queue(object $row): void
+    {
+        $this->dispatch($row);
+    }
+
+    /** Pending rows matching $where (a query callback) -> cancelled with $reason. */
+    public function cancelWhere(\Closure $where, string $reason): int
+    {
+        return $this->cancelRows(DB::table('txn_scheduled_messages')->where($where), $reason);
+    }
+
     /** The job that fires the row at its exact time. */
     private function dispatch(object $row): void
     {
@@ -150,7 +166,9 @@ final class MessageScheduler
         $row = DB::table('txn_scheduled_messages')->find($id);
 
         try {
-            $result = app(FollowUpService::class)->runStep($row, $manual);
+            $result = $row->kind === VisitReminder::KIND
+                ? app(VisitReminder::class)->send($row, $manual)
+                : app(FollowUpService::class)->runStep($row, $manual);
         } catch (Throwable $exception) {
             Log::error('Scheduled message failed.', ['id' => $id, 'error' => $exception->getMessage()]);
             $result = ['status' => 'failed', 'reason' => $exception->getMessage()];
@@ -219,9 +237,10 @@ final class MessageScheduler
         return $followUpIds ? $this->cancelRows(DB::table('txn_scheduled_messages')->whereIn('follow_up_id', $followUpIds), $reason) : 0;
     }
 
+    /** The lead's follow-up rows (its visit reminders are about a booked visit and stay). */
     public function cancelForLead(int $leadId, string $reason): int
     {
-        return $this->cancelRows(DB::table('txn_scheduled_messages')->where('lead_id', $leadId), $reason);
+        return $this->cancelRows(DB::table('txn_scheduled_messages')->where('lead_id', $leadId)->where('kind', '!=', VisitReminder::KIND), $reason);
     }
 
     /**
@@ -234,7 +253,7 @@ final class MessageScheduler
             return;
         }
 
-        $query = DB::table('txn_scheduled_messages')->where('person_id', $personId)
+        $query = DB::table('txn_scheduled_messages')->where('person_id', $personId)->where('kind', '!=', VisitReminder::KIND)
             ->when($leadId, fn ($q) => $q->where(fn ($w) => $w->where('lead_id', $leadId)->orWhereNull('lead_id')));
 
         $followUps = (clone $query)->where('status', 'pending')->pluck('follow_up_id')->unique()->all();
@@ -313,6 +332,18 @@ final class MessageScheduler
                 $this->create($followUp, $kind);
             }
         }
+
+        $this->syncVisitReminders();
+    }
+
+    /** Visit reminders after a settings save (own try: a failure never stops the follow-ups' sync). */
+    private function syncVisitReminders(): void
+    {
+        try {
+            app(VisitReminder::class)->sync();
+        } catch (Throwable $exception) {
+            Log::error('Visit reminders not updated after a settings change.', ['error' => $exception->getMessage()]);
+        }
     }
 
     /** Re-queues a job for every pending row (after a restore, or if a job was lost). Returns how many. */
@@ -345,6 +376,7 @@ final class MessageScheduler
             'reminder' => "the reminder to {$name}".$sms('sms.reminder'),
             'final' => "the final email to {$name}".$sms('sms.final'),
             'monthly' => "moving {$name}'s lead to Monthly emails",
+            VisitReminder::KIND => "the visit reminder to {$name}".(Automation::rule('sms.visit_reminder') ? ' (+ text)' : ''),
             // Rows from before 2026-12-02 (history only).
             'lost' => "marking {$name}'s lead Lost",
             default => "{$row->kind} for {$name}",

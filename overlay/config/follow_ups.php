@@ -20,4 +20,9 @@ return [
     // earlier link is shut off (Support\Contact\LinkRenewer). Off = the
     // reminder reuses the sent link's still-open times, as before.
     'new_link_each_follow_up' => (bool) env('FOLLOW_UP_NEW_LINK', true),
+    // "We're coming" reminder (Support\Automation\VisitReminder): sent this many
+    // hours before the visit, only for visits booked more than
+    // visit_reminder_min_lead_hours before they start. Switches on Automation.
+    'visit_reminder_before_hours' => (int) env('VISIT_REMINDER_BEFORE_HOURS', 24),
+    'visit_reminder_min_lead_hours' => (int) env('VISIT_REMINDER_MIN_LEAD_HOURS', 48),
 ];

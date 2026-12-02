@@ -72,6 +72,13 @@ return [
             'intro' => 'Your appointment with {company} has been moved to **{appointment_date} at {appointment_time}** at {property_address}.',
             'closing' => 'If anything changes, just reply to this email or {call}.',
         ],
+        // "We're coming": before a visit booked well ahead (Email engine, "Visit
+        // reminder"; VisitReminder). Hours on Settings > TXN Settings > Follow-ups.
+        'visit_reminder' => [
+            'subject' => 'Reminder: we\'re coming {appointment_date} | {company}',
+            'intro' => 'This is a friendly reminder that {company} is coming for your **free, no-obligation {service} estimate** on **{appointment_date} at {appointment_time}** at {property_address}.',
+            'closing' => 'If anything changes, use the reschedule or cancel link in your booking email, reply to this email or {call}.',
+        ],
         // The customer booked (link, AI reply or staff): the visit written out
         // (Email engine, "Booking confirmation email"; BookingEmail::appointmentChange).
         'confirmed' => [

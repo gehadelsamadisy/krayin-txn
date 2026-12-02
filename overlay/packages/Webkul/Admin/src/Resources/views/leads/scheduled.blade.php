@@ -16,7 +16,7 @@
             <div class="tc-top-text">
                 <span class="tc-crumb">Leads</span>
                 <h1>Scheduled Follow Ups</h1>
-                <p>Every follow-up planned after a booking link, with its exact time (reminder, final message, move to Monthly emails). Each one goes out at that time, unless the customer books, the lead leaves Contacted, a newer link is sent or the step is switched off; then it is cancelled with the reason.</p>
+                <p>Every follow-up planned after a booking link, with its exact time (reminder, final message, move to Monthly emails), and the "we're coming" reminders before booked visits. Each one goes out at that time, unless the customer books, the lead leaves Contacted, a newer link is sent or the step is switched off; then it is cancelled with the reason.</p>
                 <div class="tc-stats">
                     <span class="tc-stat"><b>{{ (int) ($counts['pending'] ?? 0) }}</b> scheduled</span>
                     <span class="tc-stat"><b>{{ (int) ($counts['sent'] ?? 0) }}</b> sent</span>

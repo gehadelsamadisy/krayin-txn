@@ -8,7 +8,7 @@
 
     @php
         $groups = \Webkul\Admin\Support\Contact\TxnSettings::EMAIL_PARTS;
-        $groupIcons = ['shared' => 'pen', 'link' => 'mail', 'reminder' => 'bell', 'final' => 'clock', 'cancelled' => 'alert', 'rescheduled' => 'calendar', 'confirmed' => 'calendar'];
+        $groupIcons = ['shared' => 'pen', 'link' => 'mail', 'reminder' => 'bell', 'final' => 'clock', 'cancelled' => 'alert', 'rescheduled' => 'calendar', 'confirmed' => 'calendar', 'visit_reminder' => 'home'];
         $smsKey = 'sms.templates.booking_link';
         $smsValue = old('sms_booking_link', $values[$smsKey]);
 
@@ -105,6 +105,7 @@
                                 ['sms.templates.cancelled', 'sms_cancelled', 'when a visit is canceled, if the SMS engine\'s cancellation text is on'],
                                 ['sms.templates.rescheduled', 'sms_rescheduled', 'when a visit is moved to a new time'],
                                 ['sms.templates.confirmed', 'sms_confirmed', 'in the Yelp chat when a Yelp customer\'s visit is booked, if automatic replies in the Yelp chat are on'],
+                                ['sms.templates.visit_reminder', 'sms_visit_reminder', 'the "we\'re coming" reminder: as a text when the SMS engine\'s visit reminder text is on, and in the Yelp chat for Yelp customers'],
                             ];
                         @endphp
                         @foreach ($moreTexts as [$textKey, $textName, $textHelp])

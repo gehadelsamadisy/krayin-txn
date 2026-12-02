@@ -37,9 +37,9 @@ namespace Webkul\Admin\Support\Contact;
 final class ServiceTemplates
 {
     /** Email kinds => their parts (TxnSettings::EMAIL_PARTS without "shared"). */
-    public const EMAIL_KINDS = ['link', 'reminder', 'final', 'cancelled', 'rescheduled', 'confirmed'];
+    public const EMAIL_KINDS = ['link', 'reminder', 'final', 'cancelled', 'rescheduled', 'confirmed', 'visit_reminder'];
 
-    public const SMS_KINDS = ['booking_link', 'reminder', 'final', 'cancelled', 'rescheduled', 'confirmed'];
+    public const SMS_KINDS = ['booking_link', 'reminder', 'final', 'cancelled', 'rescheduled', 'confirmed', 'visit_reminder'];
 
     public const AI_KINDS = ['first_times', 'confirmed', 'new_times', 'ask_details'];
 

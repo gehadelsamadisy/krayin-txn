@@ -97,6 +97,8 @@ class AppServiceProvider extends ServiceProvider
         // A worker was booked: that hour comes off every other open booking link,
         // and a booking on a shut-off link or for a busy worker is flagged to staff.
         Event::listen('txn.booking.changed', fn ($event, $activity) => app(\Webkul\Admin\Support\Contact\LinkSlotCloser::class)->forActivity($activity, (string) $event));
+        // "We're coming" reminder before the visit: planned when booked, re-timed when moved, cancelled with the visit.
+        Event::listen('txn.booking.changed', fn ($event, $activity) => app(\Webkul\Admin\Support\Automation\VisitReminder::class)->bookingChanged((string) $event, $activity));
 
         // Follow-up schedule: a lead that leaves Contacted (any stage move,
         // by staff, the board or automation) or is deleted loses its pending

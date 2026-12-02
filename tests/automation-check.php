@@ -87,6 +87,9 @@ try {
     // on JobProcessing). Set aside for the run; the rollback restores them.
     DB::table('txn_settings')->delete();
     TxnSettings::apply();
+    // Shipped defaults, read before the checks change any config.
+    $defaultVisitEmail = config('automation.email.visit_reminder');
+    $defaultVisitSms = config('automation.sms.visit_reminder');
 
     config([
         'mail.default' => 'array', 'queue.default' => 'sync', 'cache.default' => 'array',
@@ -523,6 +526,56 @@ try {
     $check('Customer cancels -> lead Canceled, cancellation email sent, logged', $status === 202 && $stageCode($lead2) === 'appointment-canceled'
         && $notice && str_contains($notice->summary, 'by email'), json_encode($notice));
     $check('... and nothing new on the schedule', $rowsOf($lead2, 'pending')->isEmpty());
+
+    // =====================================================================
+    $section = 'Visit reminder ("we\'re coming")';
+    // =====================================================================
+    config(['automation.enabled' => true, 'automation.email.enabled' => true, 'automation.email.visit_reminder' => true, 'automation.sms.visit_reminder' => false]);
+    $check('Visit reminder is off by default (email and text)', $defaultVisitEmail === false && $defaultVisitSms === false);
+    $appts = app(\Webkul\Admin\Support\Contact\AppointmentService::class);
+    $vrWorker = Worker::query()->where('name', 'Automation Check Worker')->first();
+    $vrPerson = $makePerson($test, '713-555-0199');
+    $vrLead = $makeLead('Gutter cleaning', $vrPerson);
+    $tz = (string) config('slot_finder.timezone');
+    $vrRow = fn (int $activityId, string $status = 'pending') => DB::table('txn_scheduled_messages')->where('kind', 'visit_reminder')->where('activity_id', $activityId)->where('status', $status)->orderByDesc('id')->first();
+    $dueFor = fn (CarbonImmutable $start) => $start->subHours((int) config('follow_ups.visit_reminder_before_hours'))->utc()->toDateTimeString();
+
+    $far = CarbonImmutable::now($tz)->addDays(4)->setTime(11, 0);
+    $visit = $appts->book($vrPerson, Lead::find($vrLead->id), $vrWorker, $far, false, null, true);
+    $check('Visit booked 4 days ahead -> reminder scheduled 24 hours before it', ($r = $vrRow($visit->id)) && $r->due_at === $dueFor($far) && $r->follow_up_id === null,
+        (string) ($vrRow($visit->id)->due_at ?? 'none').' expected '.$dueFor($far));
+    $check('... logged, and on the Scheduled Follow Ups list', $events('visit_reminder_scheduled', $vrLead)->isNotEmpty()
+        && str_contains($kernel->handle(Request::create(route('admin.leads.scheduled', [], false), 'GET'))->getContent(), 'visit reminder'));
+
+    $soon = $appts->book($vrPerson, Lead::find($vrLead->id), $vrWorker, CarbonImmutable::now($tz)->addDay()->setTime(15, 0), false, null, true);
+    $check('Visit booked for tomorrow -> no reminder (booked less than 48 hours ahead), logged', ! $vrRow($soon->id) && $events('visit_reminder_skipped', $vrLead)->isNotEmpty());
+
+    $moved = $far->addDay();
+    $appts->reschedule(\Webkul\Activity\Models\Activity::find($visit->id), $vrWorker, $moved, 'Check move', true);
+    $check('Visit moved -> the reminder follows the new time', $vrRow($visit->id)?->due_at === $dueFor($moved) && (bool) $vrRow($visit->id, 'cancelled'),
+        (string) ($vrRow($visit->id)->due_at ?? 'none'));
+
+    $mailsBefore = $mails()->count();
+    $sched->sendNow($vrRow($visit->id)->id, 'Check Staff');
+    $vrSent = $vrRow($visit->id, 'sent');
+    $vrMail = collect(app('mail.manager')->mailer('array')->getSymfonyTransport()->messages())->last()?->getOriginalMessage();
+    $check('Send now -> "we\'re coming" email to the test address with the visit day, logged', $vrSent && $mails()->count() === $mailsBefore + 1
+        && str_contains((string) $vrMail?->getTextBody(), $moved->format('l, M j')) && $events('visit_reminder_sent', $vrLead)->isNotEmpty(), (string) ($vrSent->reason ?? 'not sent'));
+
+    $third = $appts->book($vrPerson, Lead::find($vrLead->id), $vrWorker, $far->addDays(3)->setTime(9, 0), false, null, true);
+    $appts->cancel(\Webkul\Activity\Models\Activity::find($third->id), 'Check cancel');
+    $check('Visit cancelled -> its reminder cancelled', (bool) $vrRow($third->id, 'cancelled') && ! $vrRow($third->id));
+
+    $fourth = $appts->book($vrPerson, Lead::find($vrLead->id), $vrWorker, $far->addDays(5)->setTime(13, 0), false, null, true);
+    $hadOne = (bool) $vrRow($fourth->id);
+    config(['automation.email.visit_reminder' => false]);
+    $sched->syncWithSettings();
+    $check('Visit reminder switched off -> pending reminders cancelled', $hadOne && ! $vrRow($fourth->id)
+        && str_contains((string) ($vrRow($fourth->id, 'cancelled')->reason ?? ''), 'switched off'));
+    config(['automation.email.visit_reminder' => true]);
+    $sched->syncWithSettings();
+    $check('Switched back on -> scheduled again for the upcoming visit', (bool) $vrRow($fourth->id));
+    config(['automation.email.visit_reminder' => false]);
 
     // =====================================================================
     $section = 'Screens';

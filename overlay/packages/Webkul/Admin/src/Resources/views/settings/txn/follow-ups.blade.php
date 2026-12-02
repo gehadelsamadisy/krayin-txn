@@ -67,6 +67,32 @@
                 </div>
             </section>
 
+            @php
+                $visitHours = [
+                    'visit_reminder_before_hours' => 'How long before the visit the "we\'re coming" reminder goes out.',
+                    'visit_reminder_min_lead_hours' => 'Only visits booked more than this long before they start get the reminder (a visit booked for tomorrow already had its confirmation).',
+                ];
+            @endphp
+            <section class="tc-card is-plain">
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'home', 'title' => 'Visit reminder ("we\'re coming")', 'text' => 'A message to the customer before a booked visit. Switched on in Automation (email and text separately), wording on Emails.'])
+                <div class="tc-body">
+                    <div class="tc-grid">
+                        @foreach ($visitHours as $name => $help)
+                            @php $key = "follow_ups.{$name}"; @endphp
+                            <div class="tc-field">
+                                <label for="f-{{ $name }}" class="tc-label">{{ $fields[$key][2] }}</label>
+                                <div class="tc-unit">
+                                    <input id="f-{{ $name }}" type="number" name="{{ $name }}" min="{{ $fields[$key][3]['min'] }}" max="{{ $fields[$key][3]['max'] }}" value="{{ old($name, $values[$key]) }}" class="tc-input" @disabled(! $canEdit)>
+                                    <span>hours</span>
+                                </div>
+                                <p class="tc-help">{{ $help }}</p>
+                                @include('admin::settings.txn.partials.field-meta', ['key' => $key])
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+
             <section class="tc-card is-plain">
                 @include('admin::settings.txn.partials.card-head', ['icon' => 'tag', 'title' => 'Lost reason', 'text' => 'Written on a lead when Krayin closes it as Lost by itself. The follow-ups no longer do that (they move leads to Monthly emails); it is kept for when a customer unsubscribes from the monthly email.'])
                 <div class="tc-body">

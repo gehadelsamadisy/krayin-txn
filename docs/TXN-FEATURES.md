@@ -685,6 +685,28 @@ Scheduled steps are sent at their times by the queue (`MessageScheduler`);
 `php artisan txn:follow-ups` handles the ones not on the schedule
 (`--dry-run` shows it without sending or changing anything).
 
+**"We're coming" visit reminder** (`Support\Automation\VisitReminder`, since
+2026-12-02): a message to the customer **24 hours before the visit**, only for
+visits booked **more than 48 hours** before they start (both hours on
+Settings > TXN Settings > Follow-ups; a visit booked for tomorrow already had
+its confirmation). Switched on in Automation: "Visit reminder" (Email engine)
+and "Visit reminder text" (SMS engine), both **off** by default. It goes like
+the booking confirmation: Yelp chat for Yelp customers (automatic Yelp replies
+on), otherwise email, plus the text; the guards apply. Wording: Emails >
+"Visit reminder email" and "Text message: visit reminder" (placeholders
+`{appointment_date}` `{appointment_time}` `{property_address}` ...), also per
+service. It is an entry in `txn_scheduled_messages` (kind `visit_reminder`,
+`activity_id`; migration `2026_12_02_000300_add_visit_reminders`) shown on
+Scheduled Follow Ups with Send now / Change time / Cancel. Booked (Cal.com or
+Krayin) → planned; moved → re-planned for the new time; cancelled →
+cancelled; before sending it checks the visit is still open and ahead. When
+the visit was booked: Cal.com's `createdAt` (now saved in
+`additional.calcom.created_at`), `additional.txn.booked_at` for a Krayin
+booking, else when Krayin saved the visit. Saving the Automation or Follow-ups
+settings plans or cancels the reminders of upcoming visits (next 90 days).
+Events: `visit_reminder_scheduled`, `visit_reminder_sent`,
+`visit_reminder_skipped`.
+
 **Taken hours close everywhere** (`LinkSlotCloser`, on `txn.booking.changed`
 and on a Krayin-only move): when a worker is booked, that hour is taken off
 every other open booking link that offers it with that worker (event
@@ -703,7 +725,7 @@ controller `Settings\TxnSettingsController`, migration
 | Company & sender | company name, rep name, rep cell, office phone, email accent colour, SMS signature |
 | Services | service list (keywords → category → flow; first match wins), each service's confirmation line, the line for other services |
 | Service area & scheduling | area centre (address looked up once, or lat/lon) and radius, out-of-area message (shown on out-of-area leads with a Copy button), slot times, times to offer, days ahead, minimum notice, visit length, most times per day, max extra drive, time zone (a change needs a ticked box: stored appointments keep their clock times); "Ranking & routes (advanced)": road times on/off, most points per road-times request, "near a job" minutes, extra drive counted as equal, road distance factor, average speed, routing server (OSRM), traffic factor outside rush hours, weekday rush hours (from / to / factor rows), drive back to start, days to reuse road routes. Company hours and holidays: Settings > TXN Settings > Working hours & holidays |
-| Follow-ups | reminder / final / move-to-Monthly-emails hours (must go up), hours before an offered time, new link in the reminder, Lost reason (kept for the unsubscribe step) |
+| Follow-ups | reminder / final / move-to-Monthly-emails hours (must go up), hours before an offered time, new link in the reminder, visit reminder hours (before the visit, minimum booked-ahead), Lost reason (kept for the unsubscribe step) |
 | Emails | every part of the booking-link, reminder (with / without times), final, cancellation and reschedule emails, and service-specific wording (below): per email subject, intro, closing; shared header, greeting, button label, plain-text link line, "button doesn't work" line, signature. Placeholders `{first_name}` `{service}` `{rep_name}` `{company}` `{rep_cell}` `{office_phone}` `{call}` `{timezone}`; `**bold**`; empty part = left out; live preview. Text message (SMS) sent with the booking link: one line, placeholders `{first_name}` `{signature}` `{company}` `{rep_name}` `{rep_cell}` `{service}` `{link}` (`{link}` required), preview with character and SMS-part count |
 
 How it works: a saved value is stored in `txn_settings` under its config path

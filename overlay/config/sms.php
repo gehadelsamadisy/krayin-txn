@@ -35,6 +35,8 @@ return [
         // Booking confirmation in the Yelp chat (Yelp leads while "Send automatic
         // replies in the Yelp chat" is on; others get the confirmation email).
         'confirmed' => 'Hi {first_name}, your free estimate with {company} is booked for {appointment_date} at {appointment_time} at {property_address}. If anything changes, just reply here.',
+        // "We're coming" reminder before the visit (VisitReminder; also its Yelp chat message).
+        'visit_reminder' => "Hi {first_name}, a reminder from {company}: we're coming for your free estimate on {appointment_date} at {appointment_time} at {property_address}. If anything changes, just reply here.",
     ],
 
     // Service-specific texts (Support\Contact\ServiceTemplates), changed on

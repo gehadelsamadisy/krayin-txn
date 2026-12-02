@@ -24,6 +24,7 @@ return [
         'monthly' => true,            // 96h: move unbooked leads to Monthly emails (nothing sent)
         'cancel_notice' => true,      // email the customer when they cancel a booked visit
         'confirmation' => true,       // email the customer the booked date, time and address
+        'visit_reminder' => false,    // "we're coming" reminder before a visit booked well ahead (Follow-ups: hours)
     ],
 
     // SMS engine: texts next to the emails above (Twilio, SMS guard).
@@ -34,6 +35,7 @@ return [
         'reminder' => true,
         'final' => true,
         'cancel_notice' => true,
+        'visit_reminder' => false,    // text with the visit reminder
     ],
 
     // Staff notifications: an email to staff when something needs a person.

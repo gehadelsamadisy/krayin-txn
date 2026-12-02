@@ -166,10 +166,10 @@ final class TxnSettings
         'office_phone' => 'Office phone',
         'call' => '"call or text us at <rep cell>" ("give us a call" without a cell)',
         'timezone' => 'e.g. "Central Time"',
-        'appointment' => 'The visit, e.g. "Tuesday, Mar 2 at 9:00 AM" (cancellation and reschedule emails)',
-        'appointment_date' => 'The visit date, e.g. "Tuesday, Mar 2" (cancellation and reschedule emails)',
-        'appointment_time' => 'The visit time, e.g. "9:00 AM" (cancellation and reschedule emails)',
-        'property_address' => 'The visit address (reschedule email)',
+        'appointment' => 'The visit, e.g. "Tuesday, Mar 2 at 9:00 AM" (emails about a booked visit)',
+        'appointment_date' => 'The visit date, e.g. "Tuesday, Mar 2" (emails about a booked visit)',
+        'appointment_time' => 'The visit time, e.g. "9:00 AM" (emails about a booked visit)',
+        'property_address' => 'The visit address (emails about a booked visit)',
     ];
 
     /** Placeholders allowed in the customer text messages (BookingEmail::smsVars). */
@@ -226,6 +226,11 @@ final class TxnSettings
             'intro' => ['Text', false, true],
             'closing' => ['Closing', false, false],
         ]],
+        'visit_reminder' => ['Visit reminder email ("we\'re coming", before the visit)', [
+            'subject' => ['Subject', true, true],
+            'intro' => ['Text', false, true],
+            'closing' => ['Closing', false, false],
+        ]],
     ];
 
     /** Placeholders allowed in the AI reply booking messages (ReplyBookingEngine::template). */
@@ -265,6 +270,7 @@ final class TxnSettings
             'sms.templates.cancelled' => ['emails', 'template', 'Text message: cancellation', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
             'sms.templates.rescheduled' => ['emails', 'template', 'Text message: appointment moved', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
             'sms.templates.confirmed' => ['emails', 'template', 'Text message: booking confirmed', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
+            'sms.templates.visit_reminder' => ['emails', 'template', 'Text message: visit reminder', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS]],
             // Service-specific wording (ServiceTemplates): {category: {kind: ...}}, each text checked like its default.
             'lead_messages.by_service' => ['emails', 'by_service', 'Service-specific emails', ['channel' => 'email']],
             'sms.by_service' => ['emails', 'by_service', 'Service-specific texts', ['channel' => 'sms']],
@@ -303,6 +309,8 @@ final class TxnSettings
             'follow_ups.min_hours_before_slot' => ['follow-ups', 'int', 'Only offer times at least this many hours away in the reminder', ['min' => 0, 'max' => 72]],
             'follow_ups.lost_reason' => ['follow-ups', 'text', 'Lost reason', ['required' => true, 'max' => 200]],
             'follow_ups.new_link_each_follow_up' => ['follow-ups', 'bool', 'New link with fresh times in the reminder', []],
+            'follow_ups.visit_reminder_before_hours' => ['follow-ups', 'int', 'Visit reminder: hours before the visit', ['min' => 1, 'max' => 168]],
+            'follow_ups.visit_reminder_min_lead_hours' => ['follow-ups', 'int', 'Visit reminder: only for visits booked more than this many hours ahead', ['min' => 0, 'max' => 720]],
 
             'calcom.api_key' => ['connections', 'secret', 'Cal.com API key', []],
 
@@ -360,11 +368,13 @@ final class TxnSettings
             'automation.email.monthly' => ['automation', 'bool', 'Move unbooked leads to Monthly emails', []],
             'automation.email.cancel_notice' => ['automation', 'bool', 'Cancellation email', []],
             'automation.email.confirmation' => ['automation', 'bool', 'Booking confirmation email', []],
+            'automation.email.visit_reminder' => ['automation', 'bool', 'Visit reminder ("we\'re coming")', []],
             'automation.sms.enabled' => ['automation', 'bool', 'SMS engine', []],
             'automation.sms.booking_link' => ['automation', 'bool', 'Text the booking link', []],
             'automation.sms.reminder' => ['automation', 'bool', 'Reminder text', []],
             'automation.sms.final' => ['automation', 'bool', 'Final text', []],
             'automation.sms.cancel_notice' => ['automation', 'bool', 'Cancellation text', []],
+            'automation.sms.visit_reminder' => ['automation', 'bool', 'Visit reminder text', []],
             'automation.staff.enabled' => ['automation', 'bool', 'Staff notifications', []],
             'automation.staff.recipients' => ['automation', 'emails', 'Staff who get the notifications', ['max_items' => 20]],
             'automation.staff.events' => ['automation', 'multi', 'Notify about', ['choices' => \Webkul\Admin\Support\Automation\Automation::STAFF_EVENTS]],

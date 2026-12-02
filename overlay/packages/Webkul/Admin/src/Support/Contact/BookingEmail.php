@@ -237,7 +237,7 @@ final class BookingEmail
     }
 
     /** Kinds about a booked visit (booked, moved, cancelled): no times or button, the closing always shown. */
-    public const CHANGE_KINDS = ['cancelled', 'rescheduled', 'confirmed'];
+    public const CHANGE_KINDS = ['cancelled', 'rescheduled', 'confirmed', 'visit_reminder'];
 
     /**
      * Subject, intro (before the times) and closing (after the button) for
@@ -281,7 +281,7 @@ final class BookingEmail
     public function appointmentChange(string $kind, Person $person, $lead, array $vars = []): array
     {
         if (! in_array($kind, self::CHANGE_KINDS, true)) {
-            throw new \InvalidArgumentException("Unknown appointment change \"{$kind}\"; use cancelled, rescheduled or confirmed.");
+            throw new \InvalidArgumentException("Unknown appointment change \"{$kind}\"; use cancelled, rescheduled, confirmed or visit_reminder.");
         }
 
         $start = $vars['starts_at'] ?? null;
