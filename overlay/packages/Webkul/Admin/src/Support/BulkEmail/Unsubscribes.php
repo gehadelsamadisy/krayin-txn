@@ -130,7 +130,7 @@ final class Unsubscribes
 
             $gotBulk = DB::table('txn_bulk_send_items')->where('email', $email)->where('status', 'sent')->exists();
 
-            if (! $gotBulk && ! self::monthlyLeads($email, $personId)) {
+            if (! $gotBulk && self::monthlyLeads($email, $personId)->isEmpty()) {
                 return false;
             }
 

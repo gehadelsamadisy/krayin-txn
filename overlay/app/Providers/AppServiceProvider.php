@@ -165,13 +165,15 @@ class AppServiceProvider extends ServiceProvider
 
         // Unsubscribe link of the bulk emails (public page, no login; the
         // token is signed). POST is also the one-click unsubscribe of mail apps.
+        // Loose pattern on purpose: a damaged link still reaches the controller,
+        // which checks the signature and answers 404 with the page.
         Route::get('txn/unsubscribe/{token}', [\Webkul\Admin\Http\Controllers\BulkUnsubscribeController::class, 'show'])
             ->middleware('api')
-            ->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}')
+            ->where('token', '[A-Za-z0-9_.\-]{1,400}')
             ->name('txn.unsubscribe');
         Route::post('txn/unsubscribe/{token}', [\Webkul\Admin\Http\Controllers\BulkUnsubscribeController::class, 'unsubscribe'])
             ->middleware('api')
-            ->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}')
+            ->where('token', '[A-Za-z0-9_.\-]{1,400}')
             ->name('txn.unsubscribe.post');
 
         // Pipeline events of this lead / contact (PipelineEvents, Leads > Event log).
