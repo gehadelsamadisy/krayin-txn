@@ -63,6 +63,13 @@ return [
         'sort' => 2.45,
         'icon-class' => 'icon-calendar',
     ], [
+        // TXN: one template to a whole list (BulkEmailsController; permission bulk_emails).
+        'key' => 'bulk_emails',
+        'name' => 'Bulk emails',
+        'route' => 'admin.leads.bulk_emails',
+        'sort' => 2.47,
+        'icon-class' => 'icon-mail',
+    ], [
         // TXN: replies waiting for a person (AiReviewsController; permission ai_reviews; shown as Human Review Needed).
         'key' => 'ai_reviews',
         'name' => 'Human Review Needed',
@@ -402,6 +409,13 @@ return [
         'route' => 'admin.settings.txn.emails',
         'sort' => 6,
         'icon-class' => 'icon-settings-mail',
+    ], [
+        'key' => 'settings.txn.bulk_emails',
+        'name' => 'Bulk emails',
+        'info' => 'Bulk email on/off, mail service, sender, pace, postal address, unsubscribe and STOP words, monthly email.',
+        'route' => 'admin.settings.txn.bulk_emails',
+        'sort' => 6.5,
+        'icon-class' => 'icon-mail',
     ], [
         'key' => 'settings.txn.connections',
         'name' => 'Connections',

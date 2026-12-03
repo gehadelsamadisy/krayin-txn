@@ -151,6 +151,22 @@ final class LeadStageService
         return true;
     }
 
+    /**
+     * The customer unsubscribed from the bulk emails (link or STOP reply,
+     * Support\BulkEmail\Unsubscribes): Monthly Emails → Lost, with Krayin's
+     * lost reason and closed date. The only automatic Lost.
+     */
+    public function unsubscribed($lead, string $reason): bool
+    {
+        if (! $this->moveLead($lead, self::LOST, [self::MONTHLY_EMAILS])) {
+            return false;
+        }
+
+        $lead->update(['lost_reason' => $reason, 'closed_at' => now()]);
+
+        return true;
+    }
+
     /** Booking events: the link's lead when it has one, else all the person's leads. */
     public function booked(Person $person, $lead = null): int
     {

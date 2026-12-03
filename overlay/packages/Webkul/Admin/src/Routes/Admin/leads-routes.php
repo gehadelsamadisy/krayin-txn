@@ -67,6 +67,38 @@ Route::get('leads/ai-reviews', [\Webkul\Admin\Http\Controllers\Lead\AiReviewsCon
 // Approve (book) or mark handled (permission ai_reviews.decide).
 Route::post('leads/ai-reviews/{id}/decide', [\Webkul\Admin\Http\Controllers\Lead\AiReviewsController::class, 'decide'])->name('admin.leads.ai_reviews.decide');
 
+// Leads > Bulk emails: one template to a whole list (Support\BulkEmail).
+// Permissions: bulk_emails (see), bulk_emails.send, bulk_emails.edit (acl.php).
+Route::controller(\Webkul\Admin\Http\Controllers\Lead\BulkEmailsController::class)->prefix('leads/bulk-emails')->group(function () {
+    Route::get('', 'index')->name('admin.leads.bulk_emails');
+
+    Route::post('lists', 'storeList')->name('admin.leads.bulk_emails.lists.store');
+    Route::get('lists/{id}', 'showList')->whereNumber('id')->name('admin.leads.bulk_emails.list');
+    Route::post('lists/{id}/add', 'addToList')->whereNumber('id')->name('admin.leads.bulk_emails.lists.add');
+    Route::put('lists/{id}', 'updateList')->whereNumber('id')->name('admin.leads.bulk_emails.lists.update');
+    Route::delete('lists/{id}', 'destroyList')->whereNumber('id')->name('admin.leads.bulk_emails.lists.delete');
+    Route::delete('lists/{id}/members/{memberId}', 'removeMember')->whereNumber(['id', 'memberId'])->name('admin.leads.bulk_emails.lists.remove_member');
+
+    Route::get('templates/new', 'editTemplate')->name('admin.leads.bulk_emails.template.create');
+    Route::post('templates', 'saveTemplate')->name('admin.leads.bulk_emails.template.store');
+    Route::match(['get', 'post'], 'templates/preview/{id?}', 'preview')->whereNumber('id')->name('admin.leads.bulk_emails.template.preview');
+    Route::get('templates/{id}', 'editTemplate')->whereNumber('id')->name('admin.leads.bulk_emails.template');
+    Route::put('templates/{id}', 'saveTemplate')->whereNumber('id')->name('admin.leads.bulk_emails.template.update');
+    Route::delete('templates/{id}', 'destroyTemplate')->whereNumber('id')->name('admin.leads.bulk_emails.template.delete');
+    Route::post('templates/{id}/test', 'test')->whereNumber('id')->name('admin.leads.bulk_emails.template.test');
+
+    Route::get('confirm', 'confirm')->name('admin.leads.bulk_emails.confirm');
+    Route::post('sends', 'start')->name('admin.leads.bulk_emails.start');
+    Route::post('monthly', 'monthly')->name('admin.leads.bulk_emails.monthly');
+    Route::get('sends/{id}', 'showSend')->whereNumber('id')->name('admin.leads.bulk_emails.send');
+    Route::post('sends/{id}/cancel', 'cancel')->whereNumber('id')->name('admin.leads.bulk_emails.cancel');
+    Route::post('sends/{id}/resume', 'resume')->whereNumber('id')->name('admin.leads.bulk_emails.resume');
+
+    Route::get('unsubscribed', 'unsubscribed')->name('admin.leads.bulk_emails.unsubscribed');
+    Route::post('unsubscribed', 'block')->name('admin.leads.bulk_emails.block');
+    Route::post('unsubscribed/remove', 'unblock')->name('admin.leads.bulk_emails.unblock');
+});
+
 // Settings > TXN Settings > Stage rules: which stage each automatic move uses.
 Route::controller(TxnStageRulesController::class)->prefix('settings/txn/stage-rules')->group(function () {
     Route::get('', 'index')->name('admin.settings.txn.stage_rules');
@@ -78,7 +110,7 @@ Route::controller(TxnStageRulesController::class)->prefix('settings/txn/stage-ru
 // scheduling, Follow-ups, Emails, Connections, Safety. One route pair per
 // screen, so each has its own permission (acl.php); the screen is passed to
 // the controller.
-foreach (['company', 'services', 'area', 'follow-ups', 'emails', 'connections', 'safety', 'automation'] as $txnScreen) {
+foreach (['company', 'services', 'area', 'follow-ups', 'emails', 'bulk-emails', 'connections', 'safety', 'automation'] as $txnScreen) {
     $txnName = 'admin.settings.txn.'.str_replace('-', '_', $txnScreen);
 
     Route::get("settings/txn/{$txnScreen}", [TxnSettingsController::class, 'show'])->defaults('screen', $txnScreen)->name($txnName);

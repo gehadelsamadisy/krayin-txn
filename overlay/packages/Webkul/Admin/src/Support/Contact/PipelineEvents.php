@@ -73,6 +73,10 @@ final class PipelineEvents
         'ai_details_asked' => ['Details asked', 'ai'],
         'ai_review_created' => ['Sent to Human Review Needed', 'ai'],
         'ai_review_decided' => ['Human review handled', 'ai'],
+        'bulk_send_started' => ['Bulk email started', 'bulk'],
+        'bulk_send_finished' => ['Bulk email finished', 'bulk'],
+        'bulk_send_stopped' => ['Bulk email stopped', 'bulk'],
+        'bulk_unsubscribed' => ['Unsubscribed', 'bulk'],
     ];
 
     public const GROUPS = [
@@ -83,6 +87,7 @@ final class PipelineEvents
         'automation' => 'Automation',
         'messages' => 'Customer messages',
         'ai' => 'AI replies',
+        'bulk' => 'Bulk emails',
     ];
 
     /** Stack of [actor, source] set by as(). */

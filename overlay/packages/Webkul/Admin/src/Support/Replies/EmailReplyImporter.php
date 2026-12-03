@@ -246,9 +246,17 @@ final class EmailReplyImporter
             $personId
         );
 
+        // A short "STOP" reply to a bulk email (or from a Monthly Emails lead):
+        // unsubscribed, the lead marked Lost, and no AI answer.
+        $newText = \Webkul\Admin\Support\Ai\ReplyClassifier::emailText((string) data_get($message, 'body.content', ''));
+
+        if (\Webkul\Admin\Support\BulkEmail\Unsubscribes::handleReply($fromAddress, $personId ? (int) $personId : null, $newText)) {
+            return $leadId ? 'imported' : 'no_lead';
+        }
+
         // AI reply booking: only the new text, without the quoted emails.
         if ($personId) {
-            \Webkul\Admin\Support\Ai\ReplyBookingEngine::queue('email', $leadId, (int) $personId, \Webkul\Admin\Support\Ai\ReplyClassifier::emailText((string) data_get($message, 'body.content', '')), [
+            \Webkul\Admin\Support\Ai\ReplyBookingEngine::queue('email', $leadId, (int) $personId, $newText, [
                 'email_id' => $emailId,
                 'from' => $fromAddress,
                 'subject' => (string) ($message['subject'] ?? ''),

@@ -45,6 +45,13 @@ return [
         'events' => ['needs_review', 'out_of_area', 'no_times', 'send_failed', 'booking_cancelled', 'marked_lost', 'ai_review_needed', 'booking_conflict'],
     ],
 
+    // Monthly bulk email (Support\BulkEmail\BulkSender): on = sent by itself
+    // on bulk_mail.monthly_day / monthly_time (needs the scheduler); off =
+    // staff press "Send monthly email" on Leads > Bulk emails.
+    'bulk' => [
+        'enabled' => false,
+    ],
+
     // Cal.com webhook (POST /txn/calcom-webhook): bookings arrive at once.
     'webhook' => [
         'enabled' => false,

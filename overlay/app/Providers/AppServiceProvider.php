@@ -163,6 +163,17 @@ class AppServiceProvider extends ServiceProvider
             ->middleware('api')
             ->name('txn.calcom_webhook');
 
+        // Unsubscribe link of the bulk emails (public page, no login; the
+        // token is signed). POST is also the one-click unsubscribe of mail apps.
+        Route::get('txn/unsubscribe/{token}', [\Webkul\Admin\Http\Controllers\BulkUnsubscribeController::class, 'show'])
+            ->middleware('api')
+            ->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}')
+            ->name('txn.unsubscribe');
+        Route::post('txn/unsubscribe/{token}', [\Webkul\Admin\Http\Controllers\BulkUnsubscribeController::class, 'unsubscribe'])
+            ->middleware('api')
+            ->where('token', '[A-Za-z0-9_\-]+\.[a-f0-9]{32}')
+            ->name('txn.unsubscribe.post');
+
         // Pipeline events of this lead / contact (PipelineEvents, Leads > Event log).
         // Appointments of this lead / contact, with Book (AppointmentController).
         Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.appointments-card'));

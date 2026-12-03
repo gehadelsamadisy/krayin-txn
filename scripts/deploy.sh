@@ -47,6 +47,8 @@ compose_app up -d $(app_services)
 if wait_healthy krayin 300 && docker exec -u www-data krayin php artisan migrate --force; then
     # Follow-up schedule: a job for every pending entry (harmless if already queued).
     docker exec -u www-data krayin php artisan txn:schedule-repair || log "WARNING: txn:schedule-repair failed; run it by hand"
+    # Bulk emails: a job for every unfinished send (an older job of the same send then does nothing).
+    docker exec -u www-data krayin php artisan txn:bulk-repair || log "WARNING: txn:bulk-repair failed; run it by hand"
     echo "$PREV" > .deploy/previous-tag
     echo "$TAG" > .deploy/current-tag
     compose_app ps

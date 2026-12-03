@@ -54,6 +54,7 @@ class TxnSettingsController extends Controller
             'safety' => $this->safetyExtras($keys),
             'area' => $this->areaExtras(),
             'automation' => $this->automationExtras($keys),
+            'bulk-emails' => $this->bulkEmailExtras(),
             default => [],
         });
     }
@@ -169,6 +170,7 @@ class TxnSettingsController extends Controller
             'connections' => $this->connections($request),
             'safety' => $this->safety($request),
             'automation' => [$this->automation($request), []],
+            'bulk-emails' => [$this->bulkEmails($request), []],
         };
 
         $changes = TxnSettings::save($screen, $values, $userId, $errors);
@@ -486,6 +488,49 @@ class TxnSettingsController extends Controller
                     ->limit(20)
                     ->get()
                 : collect(),
+        ];
+    }
+
+    /**
+     * Bulk emails screen: inputs named after the last part of the key
+     * ("bulk_mail.per_minute" -> per_minute). An empty optional field means
+     * "the default" (sender, public address, monthly template).
+     */
+    private function bulkEmails(Request $request): array
+    {
+        $values = [];
+
+        foreach (TxnSettings::keys('bulk-emails') as $key) {
+            $input = substr($key, strlen('bulk_mail.'));
+
+            if (! $request->has($input)) {
+                continue;
+            }
+
+            $value = $request->input($input);
+
+            $values[$key] = match (true) {
+                $key === 'bulk_mail.enabled' => $value === '1',
+                in_array($key, ['bulk_mail.from_address', 'bulk_mail.from_name', 'bulk_mail.public_url', 'bulk_mail.monthly_template_id'], true) && trim((string) $value) === '' => null,
+                default => (string) $value,
+            };
+        }
+
+        return $values;
+    }
+
+    /** Bulk emails screen: the templates to pick the monthly one from, and what still blocks sending. */
+    private function bulkEmailExtras(): array
+    {
+        return [
+            'templates' => \Illuminate\Support\Facades\Schema::hasTable('txn_bulk_templates') ? DB::table('txn_bulk_templates')->orderBy('name')->get(['id', 'name']) : collect(),
+            'problems' => \Webkul\Admin\Support\BulkEmail\BulkSender::problems(),
+            'mailerChoices' => \Webkul\Admin\Support\BulkEmail\BulkSender::mailerChoices(),
+            'mainSender' => (string) config('mail.from.address'),
+            'mainSenderName' => (string) config('mail.from.name'),
+            'appUrl' => (string) config('app.url'),
+            'intakeOn' => (bool) config('automation.email_intake.enabled'),
+            'autoOn' => \Webkul\Admin\Support\Automation\Automation::on('bulk'),
         ];
     }
 

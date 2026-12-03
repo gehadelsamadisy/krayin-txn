@@ -21,6 +21,7 @@ final class Automation
         'email' => ['Email engine', 'Sends the booking link when a new lead passes the check, then the reminder and final emails, and moves leads that still have not booked to Monthly emails.'],
         'sms' => ['SMS engine', 'Texts the customer next to those emails (Twilio). Wording on Settings > TXN Settings > Emails.'],
         'staff' => ['Staff notifications', 'Emails staff when something needs a person.'],
+        'bulk' => ['Monthly email (automatic)', 'Sends the monthly bulk email to every lead in Monthly Emails by itself, once a month on the set day. Off: staff send it from Leads > Bulk emails. Wording, day and time on Bulk emails.'],
         'ai' => ['AI reply booking', 'Reads customer replies (Yelp, email, text). It only sends times: first times to a customer who writes before getting any, and fresh times with a new link to anyone asking for times. Everything else goes to Human Review Needed. Every message to the customer is one of the templates below.'],
     ];
 

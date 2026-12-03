@@ -81,6 +81,24 @@ return [
         'route' => 'admin.leads.scheduled.go',
         'sort' => 2.45,
     ], [
+        // TXN: Leads > Bulk emails (BulkEmailsController): see lists, templates, sends.
+        'key' => 'bulk_emails',
+        'name' => 'Bulk emails',
+        'route' => ['admin.leads.bulk_emails', 'admin.leads.bulk_emails.list', 'admin.leads.bulk_emails.template', 'admin.leads.bulk_emails.template.preview', 'admin.leads.bulk_emails.confirm', 'admin.leads.bulk_emails.send', 'admin.leads.bulk_emails.unsubscribed'],
+        'sort' => 2.47,
+    ], [
+        // Start, stop and resume sends; test emails; the monthly email.
+        'key' => 'bulk_emails.send',
+        'name' => 'Send',
+        'route' => ['admin.leads.bulk_emails.start', 'admin.leads.bulk_emails.monthly', 'admin.leads.bulk_emails.cancel', 'admin.leads.bulk_emails.resume', 'admin.leads.bulk_emails.template.test'],
+        'sort' => 1,
+    ], [
+        // Lists (import), templates and the unsubscribed list.
+        'key' => 'bulk_emails.edit',
+        'name' => 'admin::app.acl.edit',
+        'route' => ['admin.leads.bulk_emails.lists.store', 'admin.leads.bulk_emails.lists.add', 'admin.leads.bulk_emails.lists.update', 'admin.leads.bulk_emails.lists.delete', 'admin.leads.bulk_emails.lists.remove_member', 'admin.leads.bulk_emails.template.create', 'admin.leads.bulk_emails.template.store', 'admin.leads.bulk_emails.template.update', 'admin.leads.bulk_emails.template.delete', 'admin.leads.bulk_emails.block', 'admin.leads.bulk_emails.unblock'],
+        'sort' => 2,
+    ], [
         // TXN: Human Review Needed (customer replies and new leads a person
         // has to handle; table txn_ai_reviews + leads in Needs review).
         'key' => 'ai_reviews',
@@ -786,6 +804,16 @@ return [
         'key' => 'settings.txn.emails.edit',
         'name' => 'admin::app.acl.edit',
         'route' => 'admin.settings.txn.emails.update',
+        'sort' => 1,
+    ], [
+        'key' => 'settings.txn.bulk_emails',
+        'name' => 'Bulk emails',
+        'route' => 'admin.settings.txn.bulk_emails',
+        'sort' => 6.5,
+    ], [
+        'key' => 'settings.txn.bulk_emails.edit',
+        'name' => 'admin::app.acl.edit',
+        'route' => 'admin.settings.txn.bulk_emails.update',
         'sort' => 1,
     ], [
         'key' => 'settings.txn.connections',

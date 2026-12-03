@@ -106,6 +106,7 @@ Automation** (permission `settings.txn.automation`):
 | SMS engine | Texts the automatic booking link, the reminder, the final follow-up and the cancellation notice (requirements A7/A8: same channels as the first message; all on by default, only while the engine is on). Templates on Emails |
 | Staff notifications | Plain email to listed staff: lead needs review, out of area, no times found, automatic send failed/blocked, booking cancelled, lead marked Lost, a lead to review (customer reply on Human Review Needed; ticked by default since 2026-12-02), booking conflict |
 | Cal.com webhook (own switch) | `POST /txn/calcom-webhook`: bookings, reschedules and cancellations saved at once |
+| Monthly email (automatic) | Sends the monthly bulk email to every lead in Monthly Emails by itself on the day and time on Settings > Bulk emails, once a month (scheduler). Off = manual: staff press "Send monthly email" on Leads > Bulk emails. See "Bulk emails" below |
 
 **Follow-up schedule** (`txn_scheduled_messages`, `Support\Automation\MessageScheduler`):
 when a booking link is emailed with the Email engine on, each follow-up step
@@ -235,6 +236,79 @@ attachment_text`.
   - `.env`: `MSG_DB_USERNAME`, `MSG_DB_PASSWORD`, `YELP_MESSAGES_TOKEN`
 
 Check: `tests/yelp-message-check.php` (run by `scripts/test-on-copy.sh`).
+
+## Bulk emails (monthly email and event lists)
+
+**Leads > Bulk emails** (sidebar "Bulk emails"; `BulkEmailsController`,
+`Support\BulkEmail\*`) sends one template to a whole list, one email per
+person (never Bcc), slowly. Since 2026-12-03.
+
+- **Lists** (`txn_bulk_lists`): the built-in **Monthly Emails leads** list
+  (`source = stage`, read live: every lead now in a stage with the
+  `monthly-emails` role whose contact has a real email; `@test.invalid` and
+  `pending-` placeholders are skipped), and **imported lists** (`source =
+  import`, `txn_bulk_list_members`): emails collected at in-person events,
+  pasted or uploaded as CSV/TXT (one per line; `email`, `email, name`,
+  `name, email`, `Name <email>`; a header row with an "Email" column and
+  "First name" / "Name" is understood). Imported people are **only a
+  mailing list**: never contacts or leads, no lead automation.
+- **Templates** (`txn_bulk_templates`): subject, text (`**bold**`,
+  `{first_name}` ("there" when unknown) `{company}` `{rep_name}` `{rep_cell}`
+  `{office_phone}`), optional button (label + link). Live preview; "Send test"
+  (the email guard applies). Every email gets the footer (Settings), the
+  **Unsubscribe** link, "reply STOP" and the **postal address**.
+- **Sends** (`txn_bulk_sends`, `txn_bulk_send_items`): pick list + template →
+  confirm page (how many get it, who is skipped, preview) → Send. One item
+  per address (unique per send). Unsubscribed addresses are `skipped` up front.
+  The `krayin-queue` worker sends a batch a minute (`Jobs\SendBulkEmails`,
+  database queue `default`, behind `txn-schedule`): at most
+  `bulk_mail.per_minute` (default 15) and `bulk_mail.daily_cap` (default
+  2,000 a company day, over all sends; then it goes on the next morning).
+  Each send has a `job_token`: only the job carrying it works, so Resume /
+  `txn:bulk-repair` (run by deploy.sh) never make a send go twice as fast.
+  Email guard on → only allowed test addresses get it; others are
+  `skipped (guard)`. Bulk email switched off mid-send → `paused`; **Resume**
+  goes on. **Stop** skips everyone still waiting. A mail service error stops
+  the batch and retries a minute later. Copies are not kept in Mail > Sent;
+  for the monthly email each lead that got it gets a note.
+- **Mail service** (`bulk_mail.mailer`): "default" = the booking emails'
+  mailer (Microsoft 365 now). Any mailer in `config/mail.php` can be chosen
+  (smtp, ses, mailgun, postmark once their keys are in .env), so the
+  provider can change without touching the booking emails. Sender: empty =
+  the booking emails' sender (the main mailbox; replies come back there).
+- **Monthly email**: template `bulk_mail.monthly_template_id` (empty = the
+  first) to the Monthly Emails leads list. **Manual** by default: "Send
+  monthly email…" (confirm page) on Leads > Bulk emails, or
+  `php artisan txn:bulk-monthly [--force]`. **Automatic** when Automation >
+  "Monthly email (automatic)" (`automation.bulk.enabled`, needs the master
+  switch) is on: the scheduler (`KRAYIN_SCHEDULER=true`) starts it on
+  `bulk_mail.monthly_day` at `bulk_mail.monthly_time` (company time zone;
+  29–31 = last day of shorter months), once per calendar month; a manual
+  monthly send that month counts.
+- **Unsubscribe** (`txn_email_suppressions`, `Support\BulkEmail\Unsubscribes`):
+  public page `GET/POST /txn/unsubscribe/{token}` ("api" group, no login).
+  The token is the address + an HMAC with APP_KEY (not tied to the host, so
+  it works on the office and public address); the link uses
+  `bulk_mail.public_url` (empty = APP_URL). POST also takes the one-click
+  unsubscribe of Gmail/Outlook (`List-Unsubscribe` + `List-Unsubscribe-Post`
+  headers). A **STOP reply** works too: `EmailReplyImporter` (Email replies
+  on) checks each new reply before the AI: short (≤ `bulk_mail.stop_max_words`,
+  default 6 words), contains a stop word (`bulk_mail.stop_words`), no
+  "don't"/"not", and the address got a bulk email or has a Monthly Emails
+  lead → unsubscribed, no AI answer. Unsubscribing (link or STOP) marks the
+  person's **Monthly Emails leads Lost** (`LeadStageService::unsubscribed`,
+  reason `follow_ups.lost_reason`, note on the lead): the only automatic
+  Lost. Staff can block addresses (leads untouched) or remove one on
+  **Unsubscribed**. Events: `bulk_send_started`, `bulk_send_finished`,
+  `bulk_send_stopped`, `bulk_unsubscribed`, `marked_lost` (Event log group
+  "Bulk emails").
+- **Settings > TXN Settings > Bulk emails** (`settings.txn.bulk_emails`):
+  on/off (off by default), mail service, sender, pace, public address,
+  postal address (sending is refused while empty: CAN-SPAM), footer,
+  unsubscribe page wording, STOP words, monthly template / day / time.
+- **Permissions**: `bulk_emails` (see), `bulk_emails.send` (send, stop,
+  resume, test, monthly), `bulk_emails.edit` (lists, templates, unsubscribed).
+- Check: `tests/bulk-email-check.php` (array mailer, rolled back).
 
 ## Customer emails in Mail > Sent
 

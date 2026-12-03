@@ -290,3 +290,36 @@ Artisan::command('txn:schedule-repair', function (Webkul\Admin\Support\Automatio
     $count = $scheduler->repair();
     $this->info("Follow-up schedule: {$count} pending ".($count === 1 ? 'entry' : 'entries').' queued for their times.');
 })->purpose('Re-queue the jobs of every pending scheduled follow-up');
+
+// Bulk emails (Support\BulkEmail\BulkSender). The monthly email to the leads
+// in Monthly Emails, now (same as the "Send monthly email" button, without
+// the confirm page). --force: even if one already went out this month.
+Artisan::command('txn:bulk-monthly {--force}', function (Webkul\Admin\Support\BulkEmail\BulkSender $sender) {
+    if (! $this->option('force') && ($last = Webkul\Admin\Support\BulkEmail\BulkSender::monthlySentThisMonth())) {
+        $this->warn("A monthly email already went out this month (send #{$last->id}). Use --force to send another.");
+
+        return 1;
+    }
+
+    $result = Webkul\Admin\Support\Contact\PipelineEvents::as('Command', 'command', fn () => $sender->startMonthly('Command'));
+    $result['ok'] ? $this->info($result['message']) : $this->error($result['message']);
+
+    return $result['ok'] ? 0 : 1;
+})->purpose('Start the monthly bulk email to the leads in Monthly Emails');
+
+// Puts the job back for every unfinished bulk send (after a deploy or a
+// restore, or if a job was lost). deploy.sh runs it; twice is harmless.
+Artisan::command('txn:bulk-repair', function (Webkul\Admin\Support\BulkEmail\BulkSender $sender) {
+    $this->info('Bulk emails: '.$sender->repair().' unfinished send(s) queued again.');
+})->purpose('Re-queue the jobs of unfinished bulk email sends');
+
+// Automatic monthly email: only while "Monthly email: automatic" is on
+// (Automation), bulk email is on, the day and time have come and none went
+// out this month. Needs the scheduler (KRAYIN_SCHEDULER=true).
+Schedule::call(function () {
+    Webkul\Admin\Support\Contact\PipelineEvents::as('Automation', 'scheduler', fn () => app(Webkul\Admin\Support\BulkEmail\BulkSender::class)->startMonthly('Automation'));
+})
+    ->name('txn-bulk-monthly')
+    ->everyMinute()
+    ->withoutOverlapping(10)
+    ->when(fn () => Webkul\Admin\Support\BulkEmail\BulkSender::monthlyDue());

@@ -2,7 +2,7 @@
 @include('admin::settings.txn.partials.tc-styles')
 
 @php
-    $screenIcons = ['company' => 'building', 'services' => 'list', 'area' => 'map', 'follow-ups' => 'bell', 'emails' => 'mail', 'connections' => 'key', 'safety' => 'shield', 'working-hours' => 'calendar'];
+    $screenIcons = ['company' => 'building', 'services' => 'list', 'area' => 'map', 'follow-ups' => 'bell', 'emails' => 'mail', 'bulk-emails' => 'mail', 'connections' => 'key', 'safety' => 'shield', 'working-hours' => 'calendar'];
 @endphp
 
 <div class="tc tc-top">

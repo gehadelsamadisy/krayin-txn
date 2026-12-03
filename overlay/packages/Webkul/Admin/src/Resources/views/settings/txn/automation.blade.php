@@ -265,6 +265,23 @@
                 </div>
             </section>
 
+            {{-- Monthly bulk email, automatic (Support\BulkEmail\BulkSender::monthlyDue) --}}
+            @php $bulkAutoOn = $engineOn('bulk'); @endphp
+            <section class="tc-card {{ $bulkAutoOn ? 'tc-state-ready' : 'is-plain' }}">
+                @include('admin::settings.txn.partials.card-head', [
+                    'icon' => 'calendar',
+                    'title' => $engines['bulk'][0],
+                    'text' => $engines['bulk'][1],
+                    'aside' => (bouncer()->hasPermission('bulk_emails') ? '<a href="'.e(route('admin.leads.bulk_emails')).'" class="tc-btn">Bulk emails</a> ' : '').'<span class="tc-status '.($bulkAutoOn ? 'is-on">Automatic' : 'is-off">Manual').'</span>',
+                ])
+                <div class="tc-body">
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.bulk.enabled', 'switchLabel' => 'Send the monthly email automatically', 'help' => 'On: on the day and time set on Settings > TXN Settings > Bulk emails, Krayin sends the monthly email to every lead in Monthly Emails, once a month. Off (manual): nothing goes out until someone presses "Send monthly email" on Leads > Bulk emails. Either way bulk email must be switched on and the email guard still applies.'])
+                    <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])
+                        <span>The automatic send runs in Krayin's scheduler (<strong>KRAYIN_SCHEDULER=true</strong> in .env).</span>
+                    </p>
+                </div>
+            </section>
+
             {{-- Email replies (Support\Replies\EmailReplyImporter) --}}
             @php $intakeOn = ! empty($values['automation.email_intake.enabled']); @endphp
             <section class="tc-card {{ $intakeOn ? 'tc-state-ready' : 'is-plain' }}">
