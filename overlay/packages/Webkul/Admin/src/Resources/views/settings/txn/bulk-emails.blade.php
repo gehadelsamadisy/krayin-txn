@@ -127,11 +127,11 @@
                         <div class="tc-field">
                             <label for="f-public_url" class="tc-label">{{ $fields[$k('public_url')][2] }}</label>
                             <input id="f-public_url" type="url" name="public_url" value="{{ $val('public_url') }}" placeholder="{{ $appUrl }}" class="tc-input" @disabled(! $canEdit)>
-                            <p class="tc-help">The link must open from anywhere, so use the public https address (e.g. through Cloudflare). Empty = APP_URL ({{ $appUrl }}).</p>
+                            <p class="tc-help">The link must open from anywhere, so use the public https address (through Cloudflare, e.g. https://txnhome.epro.co). Required: bulk sending is refused until it is set (test emails still go). If that address asks for a Cloudflare login, add a Bypass rule for /txn/unsubscribe/*.</p>
                             @include('admin::settings.txn.partials.field-meta', ['key' => $k('public_url')])
                         </div>
                     </div>
-                    @foreach (['page_title' => false, 'page_text' => true, 'page_done' => true] as $name => $long)
+                    @foreach (['page_title' => false, 'page_text' => true, 'page_done' => true, 'page_cancelled' => true] as $name => $long)
                         <div class="tc-field">
                             <label for="f-{{ $name }}" class="tc-label">{{ $fields[$k($name)][2] }}</label>
                             @if ($long)

@@ -289,13 +289,21 @@ person (never Bcc), slowly. Since 2026-12-03.
   public page `GET/POST /txn/unsubscribe/{token}` ("api" group, no login).
   The token is the address + an HMAC with APP_KEY (not tied to the host, so
   it works on the office and public address); the link uses
-  `bulk_mail.public_url` (empty = APP_URL). POST also takes the one-click
+  `bulk_mail.public_url`, which must be an https address: bulk sending is
+  refused until it is set, so the office address never reaches a customer
+  (test emails fall back to APP_URL). The page asks "Are you sure you want to
+  unsubscribe?" with **Yes, unsubscribe** / **Cancel** (opening the link changes
+  nothing, so mail scanners can't unsubscribe anyone); Yes shows
+  `bulk_mail.page_done`, Cancel `bulk_mail.page_cancelled`. POST without
+  `answer=cancel` also takes the one-click
   unsubscribe of Gmail/Outlook (`List-Unsubscribe` + `List-Unsubscribe-Post`
-  headers). A **STOP reply** works too: `EmailReplyImporter` (Email replies
+  headers). If the public address sits behind Cloudflare Access, add a Bypass
+  rule for `/txn/unsubscribe/*`. A **STOP reply** works too: `EmailReplyImporter` (Email replies
   on) checks each new reply before the AI: short (≤ `bulk_mail.stop_max_words`,
   default 6 words), contains a stop word (`bulk_mail.stop_words`), no
   "don't"/"not", and the address got a bulk email or has a Monthly Emails
-  lead → unsubscribed, no AI answer. Unsubscribing (link or STOP) marks the
+  lead → unsubscribed, no AI answer. An email whose whole subject is a stop
+  word ("Unsubscribe") counts the same, whatever the body. Unsubscribing (link or STOP) marks the
   person's **Monthly Emails leads Lost** (`LeadStageService::unsubscribed`,
   reason `follow_ups.lost_reason`, note on the lead): the only automatic
   Lost. Staff can block addresses (leads untouched) or remove one on

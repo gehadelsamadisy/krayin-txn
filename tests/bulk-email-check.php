@@ -61,6 +61,7 @@ try {
         'bulk_mail.mailer' => 'default',
         'bulk_mail.enabled' => true,
         'bulk_mail.postal_address' => "Check Co\n1 Main St, Houston TX 77001",
+        'bulk_mail.public_url' => 'https://public.example.org/',
         'bulk_mail.per_minute' => 15,
         'bulk_mail.daily_cap' => 2000,
         'txn.guard_email' => true,
@@ -80,7 +81,11 @@ try {
     check('switched off: problem listed', (bool) array_filter(BulkSender::problems(), fn ($p) => str_contains($p, 'switched off')));
     config(['bulk_mail.enabled' => true, 'bulk_mail.postal_address' => '']);
     check('no postal address: problem listed', (bool) array_filter(BulkSender::problems(), fn ($p) => str_contains($p, 'postal address')));
-    config(['bulk_mail.postal_address' => "Check Co\n1 Main St, Houston TX 77001"]);
+    config(['bulk_mail.postal_address' => "Check Co\n1 Main St, Houston TX 77001", 'bulk_mail.public_url' => '']);
+    check('no public address: problem listed', (bool) array_filter(BulkSender::problems(), fn ($p) => str_contains($p, 'public address')));
+    config(['bulk_mail.public_url' => 'http://192.168.1.5:8080']);
+    check('office (http) address: still a problem', (bool) array_filter(BulkSender::problems(), fn ($p) => str_contains($p, 'public address')));
+    config(['bulk_mail.public_url' => 'https://public.example.org/']);
     check('ready: no problems', BulkSender::problems() === [], implode(' ', BulkSender::problems()));
 
     // 3. A list and a template; send.
@@ -115,7 +120,7 @@ try {
     check('email: subject filled', $mail && $mail->getSubject() === 'Hello from Check Co');
     $html = $mail ? (string) $mail->getHtmlBody() : '';
     check('email: name, bold, button, postal address in HTML', str_contains($html, 'Hi Ann') && str_contains($html, '<strong>News</strong>') && str_contains($html, 'https://example.com/offer') && str_contains($html, '1 Main St'));
-    check('email: unsubscribe link in HTML and text', str_contains($html, '/txn/unsubscribe/') && str_contains((string) $mail?->getTextBody(), '/txn/unsubscribe/'));
+    check('email: unsubscribe link in HTML and text, on the public address', str_contains($html, 'https://public.example.org/txn/unsubscribe/') && str_contains((string) $mail?->getTextBody(), 'https://public.example.org/txn/unsubscribe/'));
     check('email: List-Unsubscribe headers', $mail && $mail->getHeaders()->has('List-Unsubscribe') && $mail->getHeaders()->get('List-Unsubscribe-Post')?->getBodyAsString() === 'List-Unsubscribe=One-Click');
     check('email: from the booking emails\' sender', $mail && $mail->getFrom()[0]->getAddress() === config('mail.from.address'));
 
@@ -123,7 +128,13 @@ try {
     $kernel = app(Illuminate\Contracts\Http\Kernel::class);
     $url = '/txn/unsubscribe/'.Unsubscribes::token(ALLOWED);
     $page = $kernel->handle(Request::create($url, 'GET'));
-    check('page: opens (200) with a button', $page->getStatusCode() === 200 && str_contains($page->getContent(), 'Unsubscribe</button>'));
+    check('page: opens (200) asking, with Yes and Cancel', $page->getStatusCode() === 200 && str_contains($page->getContent(), 'Are you sure') && str_contains($page->getContent(), 'Yes, unsubscribe</button>') && str_contains($page->getContent(), 'Cancel</button>'));
+    check('page: opening it does not unsubscribe', ! Unsubscribes::isSuppressed(ALLOWED));
+    $kept = $kernel->handle(Request::create($url, 'POST', ['answer' => 'cancel']));
+    check('page: Cancel -> still subscribed', $kept->getStatusCode() === 200 && str_contains($kept->getContent(), 'still subscribed') && ! Unsubscribes::isSuppressed(ALLOWED));
+    $yes = $kernel->handle(Request::create($url, 'POST', ['answer' => 'yes']));
+    check('page: Yes -> unsubscribed, sad to see you go', $yes->getStatusCode() === 200 && str_contains($yes->getContent(), 'sad to see you go') && Unsubscribes::isSuppressed(ALLOWED));
+    Unsubscribes::remove(ALLOWED);
     check('page: bad token 404', $kernel->handle(Request::create('/txn/unsubscribe/'.Unsubscribes::token(ALLOWED).'x', 'GET'))->getStatusCode() === 404);
     $forged = rtrim(strtr(base64_encode(OTHER), '+/', '-_'), '=').'.'.explode('.', Unsubscribes::token(ALLOWED))[1];
     check('page: forged token 404', $kernel->handle(Request::create('/txn/unsubscribe/'.$forged, 'GET'))->getStatusCode() === 404);
@@ -161,6 +172,11 @@ try {
         check('monthly list: has the lead, first name Bulk', (bool) $members->first(fn ($m) => $m['email'] === 'bulk-monthly@example.com' && $m['lead_id'] === $lead->id && $m['first_name'] === 'Bulk'));
 
         check('STOP reply: not for a stranger', ! Unsubscribes::handleReply('stranger@example.com', null, 'STOP'));
+        check('Subject "Re: Stop by our booth" is not a STOP', ! Unsubscribes::handleReply('bulk-monthly@example.com', $person->id, 'Thanks!', 'Re: Stop by our booth'));
+        check('Subject "Unsubscribe", empty body -> handled', Unsubscribes::handleReply('bulk-monthly@example.com', $person->id, '', 'Unsubscribe'));
+        // Put it back for the STOP-reply checks below.
+        Unsubscribes::remove('bulk-monthly@example.com');
+        DB::table('leads')->where('id', $lead->id)->update(['lead_pipeline_stage_id' => $monthlyStage, 'lost_reason' => null, 'closed_at' => null]);
         check('STOP reply: "don\'t stop" ignored', ! Unsubscribes::handleReply('bulk-monthly@example.com', $person->id, "Please don't stop"));
         check('STOP reply: handled', Unsubscribes::handleReply('bulk-monthly@example.com', $person->id, 'Stop'));
         check('STOP reply: suppressed', DB::table('txn_email_suppressions')->where('email', 'bulk-monthly@example.com')->value('reason') === 'stop_reply');

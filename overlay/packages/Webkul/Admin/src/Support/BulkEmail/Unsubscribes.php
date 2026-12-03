@@ -62,9 +62,22 @@ final class Unsubscribes
         return BulkLists::email($email);
     }
 
+    /**
+     * The public https address the link opens (Bulk emails > public address),
+     * or null when none is set: then bulk sending is refused (BulkSender::problems),
+     * so the office address never reaches a customer.
+     */
+    public static function publicBase(): ?string
+    {
+        $base = rtrim(trim((string) config('bulk_mail.public_url')), '/');
+
+        return str_starts_with(strtolower($base), 'https://') ? $base : null;
+    }
+
+    /** The link. Without a public address (test emails only) it uses APP_URL. */
     public static function url(string $email): string
     {
-        $base = rtrim((string) (config('bulk_mail.public_url') ?: config('app.url')), '/');
+        $base = self::publicBase() ?? rtrim((string) config('app.url'), '/');
 
         return $base.'/txn/unsubscribe/'.self::token($email);
     }
@@ -119,12 +132,18 @@ final class Unsubscribes
     /**
      * A customer's email reply: a short STOP-type message unsubscribes the
      * sender, when the address got a bulk email or has a lead in Monthly
-     * Emails. True = handled (no AI answer for it).
+     * Emails. A subject that is only a stop word ("Unsubscribe") counts too,
+     * whatever the body says. True = handled (no AI answer for it).
      */
-    public static function handleReply(string $fromAddress, ?int $personId, string $text): bool
+    public static function handleReply(string $fromAddress, ?int $personId, string $text, string $subject = ''): bool
     {
         try {
-            if (! self::ready() || ! self::isStopReply($text) || ! ($email = BulkLists::email($fromAddress))) {
+            // Only the whole subject ("Re: Stop by our booth" is not a STOP).
+            $subject = preg_replace('/^\s*((re|fw|fwd|aw)\s*:\s*)+/i', '', $subject);
+            $subject = trim(preg_replace('/\s+/u', ' ', preg_replace("/[^\p{L}\p{N}' ]+/u", ' ', mb_strtolower($subject))));
+            $stop = self::isStopReply($text) || ($subject !== '' && in_array($subject, self::stopWords(), true));
+
+            if (! self::ready() || ! $stop || ! ($email = BulkLists::email($fromAddress))) {
                 return false;
             }
 

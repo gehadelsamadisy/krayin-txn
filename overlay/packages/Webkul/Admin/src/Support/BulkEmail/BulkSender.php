@@ -55,6 +55,10 @@ final class BulkSender
             $problems[] = 'The postal address is empty (Settings > TXN Settings > Bulk emails). The law requires it in every bulk email.';
         }
 
+        if (! Unsubscribes::publicBase()) {
+            $problems[] = 'The public address for the unsubscribe link is not set (Settings > TXN Settings > Bulk emails). It must be the https address customers can open from anywhere (e.g. https://txnhome.epro.co).';
+        }
+
         if (self::mailerName() === config('mail.default') && ! ServiceHealth::hasKey('mail')) {
             $problems[] = ServiceHealth::noKey('mail');
         }

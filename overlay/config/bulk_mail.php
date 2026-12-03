@@ -32,8 +32,9 @@ return [
     'per_minute' => 15,
     'daily_cap' => 2000,
 
-    // The address the unsubscribe link opens (the public https address, e.g.
-    // through Cloudflare). Empty = APP_URL.
+    // The address the unsubscribe link opens: the public https address
+    // (through Cloudflare, e.g. https://txnhome.epro.co). Bulk sending is
+    // refused until it is set, so the office address never goes into an email.
     'public_url' => env('BULK_MAIL_PUBLIC_URL', ''),
 
     // Required by law (CAN-SPAM) in every bulk email. Sending is refused while empty.
@@ -43,10 +44,12 @@ return [
     'footer' => "You are receiving this email because you contacted {company}.\nDon't want these emails? {unsubscribe}, or reply STOP.",
     'unsubscribe_label' => 'Unsubscribe',
 
-    // The public unsubscribe page.
+    // The public unsubscribe page: a question with "Yes, unsubscribe" and
+    // "Cancel", then the page after each answer.
     'page_title' => 'Unsubscribe from {company} emails',
-    'page_text' => 'Click the button and we will stop sending you these emails.',
-    'page_done' => 'You are unsubscribed. You will not get these emails from {company} again.',
+    'page_text' => 'Are you sure you want to unsubscribe?',
+    'page_done' => "We're sad to see you go. You are unsubscribed and will not get these emails from {company} again.",
+    'page_cancelled' => "Great, you're still subscribed. Nothing has changed.",
 
     // A short reply made of one of these (any case) unsubscribes the sender.
     'stop_words' => "stop\nunsubscribe\nremove me\nopt out\nstop emailing me",

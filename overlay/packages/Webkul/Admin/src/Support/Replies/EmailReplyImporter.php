@@ -250,7 +250,7 @@ final class EmailReplyImporter
         // unsubscribed, the lead marked Lost, and no AI answer.
         $newText = \Webkul\Admin\Support\Ai\ReplyClassifier::emailText((string) data_get($message, 'body.content', ''));
 
-        if (\Webkul\Admin\Support\BulkEmail\Unsubscribes::handleReply($fromAddress, $personId ? (int) $personId : null, $newText)) {
+        if (\Webkul\Admin\Support\BulkEmail\Unsubscribes::handleReply($fromAddress, $personId ? (int) $personId : null, $newText, (string) ($message['subject'] ?? ''))) {
             return $leadId ? 'imported' : 'no_lead';
         }
 
