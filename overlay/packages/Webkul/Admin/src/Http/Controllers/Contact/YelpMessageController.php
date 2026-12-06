@@ -109,8 +109,12 @@ class YelpMessageController extends Controller
                 $lead,
             ));
 
+            // "STOP" in the chat: everything to this customer stops (CustomerOptOut), no AI answer.
+            $stopped = ! $business && $lead && filled($message['text'] ?? null)
+                && PipelineEvents::as('Yelp (Zapier)', 'webhook', fn () => \Webkul\Admin\Support\Contact\CustomerOptOut::handle('yelp', $lead->person_id ? (int) $lead->person_id : null, (int) $lead->id, (string) $message['text'], ['source_lead_id' => $message['source_lead_id']]));
+
             // AI reply booking: the customer's answer to the offered times.
-            if (! $business && $lead && filled($message['text'] ?? null)) {
+            if (! $stopped && ! $business && $lead && filled($message['text'] ?? null)) {
                 \Webkul\Admin\Support\Ai\ReplyBookingEngine::queue('yelp', (int) $lead->id, $lead->person_id ? (int) $lead->person_id : null, (string) $message['text'], ['source_lead_id' => $message['source_lead_id']]);
             }
         }

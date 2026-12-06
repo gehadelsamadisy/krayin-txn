@@ -104,6 +104,42 @@
                 </div>
             </section>
 
+            @php
+                $optOutOn = old('opt_out_enabled', ! empty($values['follow_ups.opt_out_enabled']) ? '1' : '0') === '1';
+                $optConfirmOn = old('opt_out_confirm', ! empty($values['follow_ups.opt_out_confirm']) ? '1' : '0') === '1';
+            @endphp
+            <section class="tc-card is-plain">
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'tag', 'title' => 'STOP replies', 'text' => 'When a customer writes STOP (the STOP words on Bulk emails) in the Yelp chat, by text or in an email reply, at any time.'])
+                <div class="tc-body">
+                    @foreach ([['opt_out_enabled', $optOutOn, 'On: their follow-ups and scheduled messages stop, their email addresses go on Bulk emails > Unsubscribed, and their open leads are marked Lost. A lead with a booked visit is left as it is and staff get a note. The AI does not answer a STOP. Off: a STOP is treated like any other message.'], ['opt_out_confirm', $optConfirmOn, 'On: one message back in the same channel (Yelp chat or text; never by email). Off: nothing is sent back.']] as [$name, $on, $help])
+                        <div class="tc-field" style="flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 14px;">
+                            <div style="min-width: 0;">
+                                <span class="tc-label">{{ $fields["follow_ups.{$name}"][2] }}</span>
+                                <p class="tc-help">{{ $help }}</p>
+                                @include('admin::settings.txn.partials.field-meta', ['key' => "follow_ups.{$name}"])
+                            </div>
+                            <input type="hidden" name="{{ $name }}" value="0">
+                            <label class="tc-toggle is-plain" style="flex: 0 0 auto;">
+                                <input type="checkbox" name="{{ $name }}" value="1" @checked($on) @disabled(! $canEdit) aria-label="{{ $fields["follow_ups.{$name}"][2] }}">
+                                <span class="tc-toggle-track"></span>
+                                <span data-switch-text>{{ $on ? 'On' : 'Off' }}</span>
+                            </label>
+                        </div>
+                    @endforeach
+                    <div class="tc-field">
+                        <label for="f-opt_out_lost_reason" class="tc-label">{{ $fields['follow_ups.opt_out_lost_reason'][2] }}</label>
+                        <input id="f-opt_out_lost_reason" type="text" name="opt_out_lost_reason" maxlength="200" value="{{ old('opt_out_lost_reason', $values['follow_ups.opt_out_lost_reason']) }}" class="tc-input" @disabled(! $canEdit)>
+                        @include('admin::settings.txn.partials.field-meta', ['key' => 'follow_ups.opt_out_lost_reason'])
+                    </div>
+                    <div class="tc-field">
+                        <label for="f-opt_out_confirm_text" class="tc-label">{{ $fields['follow_ups.opt_out_confirm_text'][2] }}</label>
+                        <textarea id="f-opt_out_confirm_text" name="opt_out_confirm_text" rows="3" maxlength="1000" class="tc-input" @disabled(! $canEdit)>{{ old('opt_out_confirm_text', $values['follow_ups.opt_out_confirm_text']) }}</textarea>
+                        <p class="tc-help">Placeholders: {first_name} {company} {signature}.</p>
+                        @include('admin::settings.txn.partials.field-meta', ['key' => 'follow_ups.opt_out_confirm_text'])
+                    </div>
+                </div>
+            </section>
+
             @include('admin::settings.txn.partials.savebar')
         </form>
 

@@ -167,6 +167,22 @@ final class LeadStageService
         return true;
     }
 
+    /**
+     * The customer wrote STOP (Support\Contact\CustomerOptOut): any open
+     * stage → Lost, with the STOP lost reason and closed date. The caller
+     * leaves a lead with a booked visit alone.
+     */
+    public function optedOut($lead, string $reason): bool
+    {
+        if (! $this->moveLead($lead, self::LOST)) {
+            return false;
+        }
+
+        $lead->update(['lost_reason' => $reason, 'closed_at' => now()]);
+
+        return true;
+    }
+
     /** Booking events: the link's lead when it has one, else all the person's leads. */
     public function booked(Person $person, $lead = null): int
     {

@@ -91,8 +91,12 @@ final class SmsInbox
             $personId
         );
 
+        // "STOP" by text: everything to this customer stops (CustomerOptOut), no AI answer.
+        $stopped = $personId && $body !== ''
+            && \Webkul\Admin\Support\Contact\CustomerOptOut::handle('sms', (int) $personId, $leadId, $body, ['number' => $from]);
+
         // AI reply booking: only a number that belongs to exactly one contact.
-        if ($personId && ! $needsStaff && $body !== '') {
+        if (! $stopped && $personId && ! $needsStaff && $body !== '') {
             \Webkul\Admin\Support\Ai\ReplyBookingEngine::queue('sms', $leadId, (int) $personId, $body, ['number' => $from]);
         }
 

@@ -312,6 +312,10 @@ final class TxnSettings
             'follow_ups.new_link_each_follow_up' => ['follow-ups', 'bool', 'New link with fresh times in the reminder', []],
             'follow_ups.visit_reminder_before_hours' => ['follow-ups', 'int', 'Visit reminder: hours before the visit', ['min' => 1, 'max' => 168]],
             'follow_ups.visit_reminder_min_lead_hours' => ['follow-ups', 'int', 'Visit reminder: only for visits booked more than this many hours ahead', ['min' => 0, 'max' => 720]],
+            'follow_ups.opt_out_enabled' => ['follow-ups', 'bool', 'Stop everything when a customer replies STOP', []],
+            'follow_ups.opt_out_lost_reason' => ['follow-ups', 'text', 'Lost reason after a STOP reply', ['required' => true, 'max' => 200]],
+            'follow_ups.opt_out_confirm' => ['follow-ups', 'bool', 'Send one confirmation after a STOP reply', []],
+            'follow_ups.opt_out_confirm_text' => ['follow-ups', 'longtext', 'Confirmation message', ['max' => 1000]],
 
             // Bulk emails (Support\BulkEmail; Leads > Bulk emails).
             'bulk_mail.enabled' => ['bulk-emails', 'bool', 'Bulk email', []],

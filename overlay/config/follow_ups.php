@@ -25,4 +25,15 @@ return [
     // visit_reminder_min_lead_hours before they start. Switches on Automation.
     'visit_reminder_before_hours' => (int) env('VISIT_REMINDER_BEFORE_HOURS', 24),
     'visit_reminder_min_lead_hours' => (int) env('VISIT_REMINDER_MIN_LEAD_HOURS', 48),
+    // A customer writes STOP (Bulk emails > STOP words) in the Yelp chat, by
+    // text or in an email reply, at any point (Support\Contact\CustomerOptOut):
+    // follow-ups and scheduled messages stop, their addresses go on the
+    // unsubscribed list and their open leads are marked Lost (a lead with a
+    // booked visit is left for staff). On by default.
+    'opt_out_enabled' => true,
+    'opt_out_lost_reason' => 'Customer replied STOP',
+    // One message back in the same channel (Yelp chat or text; never email).
+    // Off by default. Placeholders: {first_name} {company} {signature}.
+    'opt_out_confirm' => false,
+    'opt_out_confirm_text' => "Hi {first_name}, you won't get any more messages from us. If you ever need us, just reply here. - {signature}",
 ];

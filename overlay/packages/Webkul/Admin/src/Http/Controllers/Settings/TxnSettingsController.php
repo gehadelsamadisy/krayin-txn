@@ -554,6 +554,19 @@ class TxnSettingsController extends Controller
             $values['follow_ups.new_link_each_follow_up'] = $request->input('new_link_each_follow_up') === '1';
         }
 
+        // STOP replies (Support\Contact\CustomerOptOut), only when the form has them.
+        foreach (['opt_out_enabled', 'opt_out_confirm'] as $name) {
+            if ($request->has($name)) {
+                $values["follow_ups.{$name}"] = $request->input($name) === '1';
+            }
+        }
+
+        foreach (['opt_out_lost_reason', 'opt_out_confirm_text'] as $name) {
+            if ($request->has($name)) {
+                $values["follow_ups.{$name}"] = (string) $request->input($name, '');
+            }
+        }
+
         [$reminder, $final, $monthly] = [(int) $values['follow_ups.reminder_after_hours'], (int) $values['follow_ups.final_after_hours'], (int) $values['follow_ups.monthly_after_hours']];
         $errors = $reminder < $final && $final < $monthly
             ? []

@@ -246,9 +246,14 @@ final class EmailReplyImporter
             $personId
         );
 
-        // A short "STOP" reply to a bulk email (or from a Monthly Emails lead):
-        // unsubscribed, the lead marked Lost, and no AI answer.
+        // A short "STOP" reply from a known contact, at any point: everything
+        // to them stops (CustomerOptOut), no AI answer. Unknown sender: only
+        // the bulk-email unsubscribe below.
         $newText = \Webkul\Admin\Support\Ai\ReplyClassifier::emailText((string) data_get($message, 'body.content', ''));
+
+        if ($personId && \Webkul\Admin\Support\Contact\CustomerOptOut::handle('email', (int) $personId, $leadId, $newText, ['from' => $fromAddress], (string) ($message['subject'] ?? ''))) {
+            return $leadId ? 'imported' : 'no_lead';
+        }
 
         if (\Webkul\Admin\Support\BulkEmail\Unsubscribes::handleReply($fromAddress, $personId ? (int) $personId : null, $newText, (string) ($message['subject'] ?? ''))) {
             return $leadId ? 'imported' : 'no_lead';
