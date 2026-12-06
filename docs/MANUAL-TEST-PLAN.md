@@ -17,6 +17,143 @@ did and a screenshot.
 
 ---
 
+## J. Journey test: one Yelp lead from arrival to the end
+
+Do this first. One test lead goes through every step a real Yelp lead can
+take. Sections 0–15 below then check each feature on its own.
+
+**The test lead.** Use a Yelp chat that is on the test list (Settings > Safety
+> Yelp replies), e.g. Whalter's chat. Create a new lead in Krayin:
+- title: `Gutter cleaning [TXN-YELP-<that chat's Yelp lead id>]` (the tag is
+  what makes Krayin treat it as a Yelp lead and find its chat);
+- contact: Whalter (email = the test relay address, phone = the test phone);
+- address inside the service area; pipeline stage **Raw Lead**.
+Write the lead's number here: ______
+
+### J0. Before you start
+- [ ] Deploy finished (`git pull && ./scripts/deploy.sh`, PHP-FPM reloaded),
+      every check passed.
+- [ ] Safety: every guard **on**; the test chat id is in **Yelp replies**; the
+      test relay address is in the email list; the test phone in the SMS list.
+- [ ] Automation > Yelp messages: **receiving on**, **replies on**, reply Zap
+      address filled, **"Send automatic replies in the Yelp chat" on**.
+- [ ] Automation: **master switch on**, **Email engine on** (with reminder,
+      final, monthly hand-over), SMS engine as wanted, **AI reply booking on**
+      with the AI booking guard on.
+- [ ] Follow-ups > **STOP replies**: on; confirmation **on** for this test.
+- [ ] Bulk emails > Monthly email > **Yelp leads: "In the Yelp chat"**.
+- [ ] Open the Yelp chat on a phone or in Yelp's inbox, so you can see what
+      the customer sees.
+
+### J1. The lead arrives
+- [ ] Press **Check new leads**. Expect: the lead stays in Raw Lead (no
+      "Needs Review" tag); event log "checked … leads".
+- [ ] Open the lead. Expect: the page loads fully. The activity list shows,
+      with no endless spinner (fixed in a49a026), plus the Events card,
+      Appointments card, Yelp chat button and "Open in Maps".
+
+### J2. Booking link goes out
+Either let the **Email engine** send it on its own (lead in Raw Lead, engine
+on), or press **Send link** on the lead (create the link, then send).
+- [ ] Expect in **Yelp**: a message with the booking link. The wording is the
+      "Booking link" text on Settings > Emails > Text messages.
+- [ ] Expect in Krayin: success message "sent in the Yelp chat"; event log
+      "Sent the booking link to … : in the Yelp chat"; lead → **Contacted**.
+- [ ] Expect: **no email** at the relay address for this step.
+- [ ] If the event log says **"Yelp chat: … so by email"**, the text after
+      "Yelp chat:" is the reason (off / blocked / no_hook / failed). Fix it
+      and run J2 again.
+- [ ] Leads > **Scheduled Follow Ups** lists the 24 h reminder, the 72 h final
+      and the 96 h move to Monthly Emails for this lead.
+
+### J3. Customer replies with a question
+- [ ] In Yelp, as the customer, write "what times do you have next week?".
+- [ ] Expect: the message shows in Leads > Yelp messages and on the lead
+      within seconds; the AI sends new times + a new link **in the chat**
+      (or puts it in Human Review Needed, depending on the AI settings).
+- [ ] Write "do you clean pools?". Expect: **Human Review Needed**, nothing
+      sent by the AI.
+
+### J4. Follow-ups (no booking yet)
+- [ ] Scheduled Follow Ups > **Send now** on the 24 h reminder. Expect: the
+      reminder with a new link **in the Yelp chat**; the old link no longer
+      opens.
+- [ ] **Send now** on the 72 h final. Expect: the final message in the chat
+      (no link).
+
+Now split. Do **J5** first, then reset the lead (move it back to Raw Lead,
+cancel the visit) and do **J6**, then **J7**.
+
+### J5. Path A: the customer books
+- [ ] Open the latest link and book a time.
+- [ ] Expect (webhook, or "Sync Cal.com"): lead → **Appointment Scheduled**;
+      booking confirmation **in the Yelp chat**; remaining follow-ups
+      cancelled ("Customer booked"); the worker gets their notice; the visit
+      shows on Workers Schedules and Routes.
+- [ ] Visit reminder on and booked 4+ days ahead: a "Visit reminder" row
+      appears; **Send now** → "we're coming" message in the chat.
+- [ ] Staff **Reschedule** the visit → customer told in the chat; **Cancel**
+      → customer told in the chat.
+- [ ] Worker (phone, My work): open the visit, **Mark done**, add a note and a
+      photo.
+
+### J6. Path B: the customer never books → Monthly Emails
+- [ ] Send the link again (J2), then on Scheduled Follow Ups **Send now** on
+      the 96 h step. Expect: lead → **Monthly Emails** (not Lost); nothing
+      sent to the customer.
+- [ ] Leads > Bulk emails > **Send monthly email**. Expect: the monthly
+      message **in the Yelp chat** as plain text (subject, text, button link,
+      then "Reply STOP if you don't want these messages."); the send's list
+      shows the lead "In the Yelp chat"; a "Monthly email sent" note on the
+      lead.
+- [ ] Set Monthly email > Yelp leads to **"Don't send to Yelp leads"**, send
+      again (next month, or cancel the first). Expect: the lead **skipped**
+      with "Yelp lead: the monthly email is off for Yelp leads".
+- [ ] Set it to **"By email"**. Expect: an email to the relay address. See J9
+      for whether Yelp shows it.
+
+### J7. The customer writes STOP
+- [ ] With the lead in Contacted (follow-ups running) or Monthly Emails, write
+      **STOP** in the Yelp chat.
+- [ ] Expect within seconds: event log "… replied STOP (Yelp chat): follow-ups
+      stopped …, N address(es) unsubscribed, 1 lead(s) marked Lost,
+      confirmation sent in the Yelp chat"; lead → **Lost** with reason
+      "Customer replied STOP"; a note on the lead; pending rows on Scheduled
+      Follow Ups cancelled; the address on Bulk emails > Unsubscribed
+      ("Replied STOP"); **no AI answer**; one confirmation message in the
+      chat.
+- [ ] **"please don't stop"** in the chat does **nothing** of the above.
+- [ ] **STOP with a booked visit** (do J5, then write STOP): the lead stays
+      Appointment Scheduled with a note "please check with the customer";
+      follow-ups and reminders stopped; staff notified.
+- [ ] **Undo**: Bulk emails > Unsubscribed > remove the address; move the lead
+      back by hand. Expect: monthly email reaches it again.
+- [ ] Switch STOP replies **off** and write STOP again: treated like any
+      message (goes to the AI / Human Review). Switch it back on.
+
+### J8. The same journey for an Angi lead (short)
+- [ ] New lead with `[TXN-ANGI-…]` in the title, contact with the test email.
+- [ ] Booking link, follow-ups and confirmation arrive **by email** (and SMS
+      if a phone is set), never in a Yelp chat.
+- [ ] Reply STOP **by email** (email replies running). Same result as J7,
+      "(email reply)"; no confirmation sent by email.
+- [ ] Monthly email goes **by email** whatever the Yelp setting says.
+
+### J9. Email to a Yelp relay address (one-time check)
+- [ ] Send one email from the Krayin sender (`help@msd365support.com`) to the
+      test relay address.
+- [ ] Expect: it shows in the Yelp chat. **If it doesn't**, Yelp only accepts
+      the address registered on the Yelp business account: either add the
+      sender there, or keep Yelp leads on the Yelp chat only (Monthly email >
+      Yelp leads: "In the Yelp chat" or "Don't send").
+
+### J10. Clean up
+- [ ] Switch off what was switched on only for the test (engines, AI,
+      confirmation), as agreed with the client.
+- [ ] Delete or rename the test lead ("TEST").
+
+---
+
 ## 0. Start-up
 
 - [ ] **Login works on both addresses.**
@@ -84,7 +221,8 @@ Then press "Reset" for that value. Expect: back to the default.
 
 ## 4. Booking link and Cal.com
 
-- [ ] **Send booking link** to DEMO-1. Expect: email at the test address with
+- [ ] **Send booking link** to DEMO-1 (an Angi or non-Yelp lead; a Yelp lead
+      gets it in the Yelp chat, see J2). Expect: email at the test address with
       times in the company time zone, a "Choose your time" button; lead →
       Contacted; copy in Mail > Sent on the lead.
 - [ ] **Book a time** through that link. Expect (after the webhook or "Sync
@@ -199,9 +337,11 @@ the public https address, Bulk email on.
       address on Bulk emails > Unsubscribed.
 - [ ] **Send again** → that address skipped "Unsubscribed". **Unblock** it.
 - [ ] **Reply STOP** (needs email replies running) → unsubscribed "Replied
-      STOP"; "please don't stop" does nothing.
+      STOP", open leads Lost, follow-ups stopped (any time, not only after a
+      bulk email; see J7); "please don't stop" does nothing.
 - [ ] **Monthly email**: DEMO-1 in Monthly Emails → Send monthly email → note on
-      the lead; unsubscribing moves DEMO-1 to Lost.
+      the lead; unsubscribing moves DEMO-1 to Lost. Yelp leads follow
+      "Monthly email: Yelp leads" (chat / email / don't send; see J6).
 - [ ] **Stop** and **Resume** a running send.
 
 ## 13. Safety guards (prove nothing escapes)
