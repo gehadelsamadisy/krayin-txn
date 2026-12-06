@@ -270,7 +270,7 @@ final class BulkSender
             $items = DB::table('txn_bulk_send_items')->where('send_id', $sendId)->where('status', 'pending')->orderBy('id')->limit($allowed)->get();
 
             foreach ($items as $item) {
-                [$status, $reason] = $this->sendItem($template, $item);
+                [$status, $reason] = $this->sendItem($template, $item, (string) $send->kind);
 
                 DB::table('txn_bulk_send_items')->where('id', $item->id)->update([
                     'status' => $status,
@@ -300,10 +300,27 @@ final class BulkSender
      * Sends one email; returns [status, reason]: sent | skipped (guard,
      * unsubscribed) | failed (with the error).
      */
-    private function sendItem(object $template, object $item): array
+    private function sendItem(object $template, object $item, string $kind = 'manual'): array
     {
         if (Unsubscribes::isSuppressed($item->email)) {
             return ['skipped', 'Unsubscribed'];
+        }
+
+        // Monthly email to a Yelp lead: Yelp chat, email or nothing (Bulk emails > Monthly email).
+        if ($kind === 'monthly' && ($chat = self::yelpChatOf($item))) {
+            $channel = (string) config('bulk_mail.monthly_yelp_channel', 'email');
+
+            if ($channel === 'skip') {
+                return ['skipped', 'Yelp lead: the monthly email is off for Yelp leads'];
+            }
+
+            if ($channel === 'yelp') {
+                $result = app(\Webkul\Admin\Support\Contact\YelpReplySender::class)->sendAutomatic($chat, $this->yelpText($template, $item->first_name));
+
+                return ($result['status'] ?? '') === 'sent'
+                    ? ['sent', 'In the Yelp chat']
+                    : ['failed', 'Yelp chat ('.($result['status'] ?? 'failed').'): '.($result['message'] ?? '')];
+            }
         }
 
         try {
@@ -387,6 +404,41 @@ final class BulkSender
             'accent' => $accent,
             'company' => $vars['company'],
         ];
+    }
+
+    /** The Yelp chat id of the item's lead, or null (not a Yelp lead, or no lead). */
+    private static function yelpChatOf(object $item): ?string
+    {
+        if (empty($item->lead_id)) {
+            return null;
+        }
+
+        $lead = \Webkul\Lead\Models\Lead::query()->find((int) $item->lead_id, ['id', 'title']);
+
+        return $lead ? \Webkul\Admin\Support\Contact\YelpMessageStore::sourceLeadId($lead) : null;
+    }
+
+    /**
+     * The monthly email as a Yelp chat message: plain text, the subject as
+     * the first line, the body, the button's link, then the Yelp footer
+     * (no unsubscribe link: STOP in the chat stops everything, CustomerOptOut).
+     */
+    public function yelpText(object $template, ?string $firstName): string
+    {
+        $view = $this->render($template, $firstName, '');
+        $parts = [trim($view['subject']), trim($view['bodyText'])];
+
+        if ($view['buttonUrl']) {
+            $parts[] = trim(($view['buttonLabel'] ?: 'Learn more').': '.$view['buttonUrl']);
+        }
+
+        $footer = trim(BookingEmail::fill((string) config('bulk_mail.monthly_yelp_footer', ''), ['company' => $view['company']]));
+
+        if ($footer !== '') {
+            $parts[] = $footer;
+        }
+
+        return mb_substr(implode("\n\n", array_filter($parts, fn ($p) => $p !== '')), 0, \Webkul\Admin\Support\Contact\YelpReplySender::MAX_LENGTH);
     }
 
     /** A test email of $template to $to (the email guard applies as always). */

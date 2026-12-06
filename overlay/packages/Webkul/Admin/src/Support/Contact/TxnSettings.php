@@ -337,6 +337,8 @@ final class TxnSettings
             'bulk_mail.monthly_template_id' => ['bulk-emails', 'int', 'Monthly email template', ['min' => 1, 'max' => 100000000]],
             'bulk_mail.monthly_day' => ['bulk-emails', 'int', 'Monthly email: day of the month', ['min' => 1, 'max' => 31]],
             'bulk_mail.monthly_time' => ['bulk-emails', 'text', 'Monthly email: time', ['required' => true, 'max' => 5, 'pattern' => '/^([01]?\d|2[0-3]):[0-5]\d$/', 'hint' => 'like 10:00 (24-hour)']],
+            'bulk_mail.monthly_yelp_channel' => ['bulk-emails', 'choice', 'Monthly email: Yelp leads', ['choices' => ['email' => 'By email (Yelp relay address)', 'yelp' => 'In the Yelp chat', 'skip' => "Don't send to Yelp leads"]]],
+            'bulk_mail.monthly_yelp_footer' => ['bulk-emails', 'longtext', 'Monthly message in the Yelp chat: last line', ['max' => 300]],
 
             'calcom.api_key' => ['connections', 'secret', 'Cal.com API key', []],
 

@@ -60,4 +60,11 @@ return [
     'monthly_template_id' => null,
     'monthly_day' => 1,
     'monthly_time' => '10:00',
+    // Yelp leads (title tag [TXN-YELP-…]) in the monthly email: their address
+    // is Yelp's relay. email = like everyone (default) | yelp = in the Yelp
+    // chat instead (plain text, through the reply Zap; no email) | skip = not
+    // sent. Manual bulk sends to other lists are not affected.
+    'monthly_yelp_channel' => 'email',
+    // The end of the monthly message in the Yelp chat (no unsubscribe link there).
+    'monthly_yelp_footer' => "Reply STOP if you don't want these messages.",
 ];

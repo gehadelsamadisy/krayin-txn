@@ -206,6 +206,22 @@
                             @include('admin::settings.txn.partials.field-meta', ['key' => $k('monthly_time')])
                         </div>
                     </div>
+                    <div class="tc-field">
+                        <label for="f-monthly_yelp_channel" class="tc-label">{{ $fields[$k('monthly_yelp_channel')][2] }}</label>
+                        <select id="f-monthly_yelp_channel" name="monthly_yelp_channel" class="tc-input" @disabled(! $canEdit)>
+                            @foreach ($fields[$k('monthly_yelp_channel')][3]['choices'] as $choice => $choiceLabel)
+                                <option value="{{ $choice }}" @selected((string) $val('monthly_yelp_channel') === (string) $choice)>{{ $choiceLabel }}</option>
+                            @endforeach
+                        </select>
+                        <p class="tc-help">Leads that came from Yelp and are in Monthly Emails (they never booked). Their email address is Yelp's relay. In the Yelp chat: plain text (the subject, the text, the button's link, then the line below), through the reply Zap; the Yelp replies switch and the Yelp reply guard apply, and no email is sent. A STOP in the chat stops everything. Angi and other leads always get the email.</p>
+                        @include('admin::settings.txn.partials.field-meta', ['key' => $k('monthly_yelp_channel')])
+                    </div>
+                    <div class="tc-field">
+                        <label for="f-monthly_yelp_footer" class="tc-label">{{ $fields[$k('monthly_yelp_footer')][2] }}</label>
+                        <textarea id="f-monthly_yelp_footer" name="monthly_yelp_footer" rows="2" maxlength="300" class="tc-input" @disabled(! $canEdit)>{{ $val('monthly_yelp_footer') }}</textarea>
+                        <p class="tc-help">Ends the Yelp chat message (instead of the email's footer and unsubscribe link). {company} works here.</p>
+                        @include('admin::settings.txn.partials.field-meta', ['key' => $k('monthly_yelp_footer')])
+                    </div>
                 </div>
             </section>
 
