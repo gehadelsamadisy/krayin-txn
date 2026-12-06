@@ -422,7 +422,7 @@ class PersonController extends Controller
         // Email (as edited on the form), lead → Contacted, follow-ups, and the
         // text message (spec: with a phone number, text the customer too).
         // Same steps and events as automation (BookingLinkSender).
-        $delivery = app(BookingLinkSender::class)->deliver(
+        $delivery = app(BookingLinkSender::class)->deliverFromStaff(
             $person,
             $lead,
             $validated['email'],
@@ -438,7 +438,9 @@ class PersonController extends Controller
             true
         );
 
-        if ($delivery['email'] !== 'sent') {
+        $viaYelp = $delivery['channel'] === 'yelp';
+
+        if (! $viaYelp && $delivery['email'] !== 'sent') {
             return redirect()
                 ->route('admin.contacts.persons.view', $person->id)
                 ->with('booking_link', $bookingUrl)
@@ -449,19 +451,21 @@ class PersonController extends Controller
         $smsNote = match ($sms['status']) {
             'sent' => " and texted to {$sms['to']}",
             'skipped' => ' (no text: no phone number in international format)',
-            default => " (text not sent: {$sms['error']})",
+            'off' => '',
+            default => ' (text not sent: '.($sms['error'] ?? $sms['status']).')',
         };
+        $how = $viaYelp ? 'sent in the Yelp chat' : 'emailed';
 
         if ($lead) {
             return redirect()
                 ->route('admin.leads.view', $lead->id)
-                ->with('success', "The booking link was emailed{$smsNote}.");
+                ->with('success', "The booking link was {$how}{$smsNote}.");
         }
 
         return redirect()
             ->route('admin.contacts.persons.view', $person->id)
             ->with('booking_link', $bookingUrl)
-            ->with('success', "The booking link was emailed{$smsNote}.");
+            ->with('success', "The booking link was {$how}{$smsNote}.");
     }
 
     /** The person's lead with this id, or null (no id, or not this person's lead). */

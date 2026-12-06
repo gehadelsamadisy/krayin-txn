@@ -132,6 +132,7 @@ final class BookingLinkSender
     private function deliveredInYelpChat(Person $person, $lead, string $to, string $url, bool $withSms, array $times): array
     {
         $channels = ['in the Yelp chat'];
+        $sms = ['status' => 'off'];
 
         if ($withSms) {
             $sms = $this->sms->send($person, $this->email->smsText($person, $lead, $url), $lead);
@@ -159,7 +160,35 @@ final class BookingLinkSender
             'url' => $url, 'channel' => 'yelp', 'channels' => $channels, 'times' => $times,
         ], $lead, $person);
 
-        return ['status' => 'sent', 'reason' => 'booking link sent in the Yelp chat', 'url' => $url];
+        return ['status' => 'sent', 'reason' => 'booking link sent in the Yelp chat', 'url' => $url, 'sms' => $sms];
+    }
+
+    /**
+     * Staff clicked "Send link" on the booking-link page. Yelp lead with
+     * "Send automatic replies in the Yelp chat" on: the link goes in the Yelp
+     * chat INSTEAD of email (text too), as in sendAutomatic(); by email only
+     * when the chat message didn't go out. Checks the Yelp chat switch itself,
+     * not the Automation master switch: a person is sending, not an engine.
+     *
+     * @return array deliver()'s result plus channel: yelp | email
+     */
+    public function deliverFromStaff(Person $person, $lead, string $to, string $url, array $emailData, bool $withSms): array
+    {
+        $fallback = null;
+
+        if ($lead && config('automation.yelp.auto_replies', false) && YelpMessageStore::sourceLeadId($lead)) {
+            $status = $this->sendInYelpChat($person, $lead, $url);
+
+            if ($status === 'sent') {
+                $done = $this->deliveredInYelpChat($person, $lead, $to, $url, $withSms, $emailData['times'] ?? []);
+
+                return ['channel' => 'yelp', 'email' => 'none', 'email_error' => null, 'sms' => $done['sms'], 'url' => $url];
+            }
+
+            $fallback = "Yelp chat: {$status}, so";
+        }
+
+        return ['channel' => 'email'] + $this->deliver($person, $lead, $to, $url, $emailData, $withSms, $fallback);
     }
 
     /**
