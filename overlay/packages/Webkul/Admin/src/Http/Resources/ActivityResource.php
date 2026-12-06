@@ -28,12 +28,15 @@ class ActivityResource extends JsonResource
             'user' => new UserResource($this->user),
             'files' => ActivityFileResource::collection($this->files),
             'participants' => ActivityParticipantResource::collection($this->participants),
-            'workers' => $this->workers->map(fn ($worker) => [
-                'id' => $worker->id,
-                'name' => $worker->name,
-                'color' => $worker->calendar_color,
-            ]),
-            'location' => $this->location,
+            // Emails in a lead's activity list come as plain objects (Krayin's
+            // Lead ActivityController) without workers or location: empty for them.
+            'workers' => collect($this->resource instanceof \Illuminate\Database\Eloquent\Model ? $this->resource->workers : ($this->resource->workers ?? []))
+                ->map(fn ($worker) => [
+                    'id' => $worker->id,
+                    'name' => $worker->name,
+                    'color' => $worker->calendar_color,
+                ])->values(),
+            'location' => $this->resource->location ?? null,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
