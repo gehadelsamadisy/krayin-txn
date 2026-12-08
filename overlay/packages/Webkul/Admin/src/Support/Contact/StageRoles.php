@@ -34,6 +34,8 @@ final class StageRoles
 
     public const MONTHLY_EMAILS = 'monthly-emails';
 
+    public const VISIT_DONE = 'visit-done';
+
     /** Role => [label, what the automation does with it]. Order = settings screen order. */
     public const ROLES = [
         self::NEW => ['New lead', 'Imported leads land here; the lead check moves a fixed lead back here.'],
@@ -43,6 +45,7 @@ final class StageRoles
         self::CONTACTED => ['Contacted', 'Sending a booking link moves the lead here; follow-ups run on leads here.'],
         self::SCHEDULED => ['Appointment scheduled', 'A Cal.com booking or reschedule moves the lead here.'],
         self::CANCELED => ['Canceled', 'A Cal.com cancellation moves the lead here.'],
+        self::VISIT_DONE => ['Visit done', 'A worker pressing "Mark done" on a visit in My work moves the lead here (from any stage that has a role); "Mark not done" puts it back in Appointment scheduled. Leads further on (Estimate Sent, Won, Lost) are never moved.'],
         self::MONTHLY_EMAILS => ['Monthly emails', 'Follow-ups move a lead here from Contacted when it still has not booked at the hand-over hour (Follow-ups); the monthly email reaches it here until the customer unsubscribes.'],
     ];
 

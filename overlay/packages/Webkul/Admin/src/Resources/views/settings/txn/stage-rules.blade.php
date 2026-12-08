@@ -108,7 +108,7 @@
                     @foreach ($roleOptions as $role => [$label, $what])
                         <div class="tc-role"><strong>{{ $label }}</strong>{{ $what }}</div>
                     @endforeach
-                    <div class="tc-role"><strong>None</strong>The automation never moves leads into or out of this stage; staff do it on the board (e.g. Visit Done, Estimate Sent).</div>
+                    <div class="tc-role"><strong>None</strong>The automation never moves leads into or out of this stage; staff do it on the board (e.g. Estimate Sent).</div>
                 </div>
             </div>
         </section>

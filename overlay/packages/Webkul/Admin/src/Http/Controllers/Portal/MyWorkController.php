@@ -8,11 +8,13 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Webkul\Admin\Http\Controllers\Controller;
 use Webkul\Admin\Models\Worker;
+use Webkul\Admin\Support\Contact\LeadStageService;
 use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Admin\Support\Contact\WorkerRouteService;
 use Webkul\Admin\Support\Portal\VisitThread;
 use Webkul\Admin\Support\Portal\WorkerChat;
 use Webkul\Admin\Support\Portal\WorkerPortal;
+use Webkul\Lead\Repositories\LeadRepository;
 
 /**
  * My work: the logged-in worker's own visits (Support\Portal\WorkerPortal).
@@ -311,6 +313,13 @@ class MyWorkController extends Controller
             $this->leadId($activity->id),
             $this->personId($activity->id),
         );
+
+        // The visit's lead follows: Visit done (back to Appointment scheduled on undo).
+        // LeadStageService logs the move in the lead's history.
+        if (($leadId = $this->leadId($activity->id)) && ($lead = app(LeadRepository::class)->find($leadId))) {
+            $stages = app(LeadStageService::class);
+            $done ? $stages->visitDone($lead) : $stages->visitReopened($lead);
+        }
 
         return redirect()->to($this->returnUrl($request, $activity))->with('success', $done ? 'Marked done.' : 'Marked not done.');
     }

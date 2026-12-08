@@ -18,8 +18,9 @@ use Webkul\Contact\Models\Person;
  *
  * Default stages: Raw Lead → Needs Review → (roof: Waiting for Roof Report →
  * Roof Report Received) → Contacted → Appointment Scheduled → Canceled →
- * Visit Done → Estimate Sent → Won - Job Sold → Lost. Visit Done, Estimate
- * Sent and Won are set by staff on the board (Cal.com visits are read-only).
+ * Visit Done → Estimate Sent → Won - Job Sold → Lost. Visit Done is set when
+ * a worker marks the visit done in My work (staff can also set it); Estimate
+ * Sent and Won are set by staff on the board.
  */
 final class LeadStageService
 {
@@ -38,6 +39,11 @@ final class LeadStageService
     public const ROOF_REPORT_RECEIVED = StageRoles::ROOF_REPORT_RECEIVED;
 
     public const MONTHLY_EMAILS = StageRoles::MONTHLY_EMAILS;
+
+    public const VISIT_DONE = StageRoles::VISIT_DONE;
+
+    /** Every role before Visit done: a lead in one of these moves there when the worker marks the visit done. */
+    private const BEFORE_VISIT_DONE = [self::RAW_LEAD, self::NEEDS_REVIEW, self::WAITING_ROOF_REPORT, self::ROOF_REPORT_RECEIVED, self::CONTACTED, self::APPOINTMENT_SET, self::APPOINTMENT_CANCELED, self::MONTHLY_EMAILS];
 
     /** Krayin's closing stages, by code (not roles). */
     private const CLOSED = ['won', 'lost'];
@@ -193,6 +199,22 @@ final class LeadStageService
     public function rescheduled(Person $person, $lead = null): int
     {
         return $lead ? (int) $this->moveLead($lead, self::APPOINTMENT_SET) : $this->move($person, self::APPOINTMENT_SET);
+    }
+
+    /**
+     * A worker marked the visit done (My work): the lead moves to the Visit
+     * done stage. Leads already further on (stages without a role, such as
+     * Estimate Sent) and Won/Lost stay where they are.
+     */
+    public function visitDone($lead): bool
+    {
+        return $this->moveLead($lead, self::VISIT_DONE, self::BEFORE_VISIT_DONE);
+    }
+
+    /** The worker took "done" back: Visit done → Appointment scheduled (only if the lead is still in Visit done). */
+    public function visitReopened($lead): bool
+    {
+        return $this->moveLead($lead, self::APPOINTMENT_SET, [self::VISIT_DONE]);
     }
 
     public function canceled(Person $person, $lead = null): int
