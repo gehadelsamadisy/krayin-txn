@@ -66,12 +66,13 @@ class SheetImportService
 
     /**
      * @return array{rows: int, created: int, existing: int, contacts_new: int, contacts_matched: int,
-     *               fix_data: int, by_stage: array<string, int>, errors: list<string>, dry_run: bool}
+     *               emails_real: int, emails_placeholder: int, fix_data: int, by_stage: array<string, int>, errors: list<string>, dry_run: bool}
      */
     public function import(string $path, bool $dryRun = false): array
     {
         $result = [
             'rows' => 0, 'created' => 0, 'existing' => 0, 'contacts_new' => 0, 'contacts_matched' => 0,
+            'emails_real' => 0, 'emails_placeholder' => 0,
             'fix_data' => 0, 'by_stage' => [], 'errors' => [], 'dry_run' => $dryRun,
         ];
 
@@ -314,6 +315,12 @@ class SheetImportService
     private function person(array $row, array &$result): Person
     {
         $email = $row['email'] !== '' ? $this->storableEmail($row['email']) : null;
+
+        // Real email on the sheet, but stored as a placeholder (email guard on,
+        // store_real_emails off): the monthly email could not reach this lead.
+        if ($row['email'] !== '') {
+            $result[$email === null ? 'emails_placeholder' : 'emails_real']++;
+        }
 
         if ($row['own_contact'] !== '1') {
             $person = $this->personWithPhone($row['phone_clean']) ?? $this->personWithEmail($email);

@@ -194,7 +194,11 @@ Artisan::command('txn:import-sheet {path : leads-cleaned.csv inside the containe
 
     $this->info(($result['dry_run'] ? 'DRY RUN, nothing saved. ' : '')."{$result['rows']} rows: {$result['created']} new leads, "
         ."{$result['existing']} already imported. Contacts: {$result['contacts_new']} new, {$result['contacts_matched']} matched to existing contacts by phone/email. "
-        ."Fix data: {$result['fix_data']}.");
+        ."Fix data: {$result['fix_data']}. Sheet emails: {$result['emails_real']} stored as real, {$result['emails_placeholder']} as test.invalid placeholders.");
+
+    if ($result['emails_placeholder']) {
+        $this->warn('Real emails are being replaced by placeholders, so the monthly email cannot reach those leads. Turn on LEAD_IMPORT_STORE_REAL_EMAILS (or switch off the email guard) before the real run.');
+    }
 
     foreach ($result['by_stage'] as $stage => $count) {
         $this->line(sprintf('  %4d  %s', $count, $stage));
