@@ -15,6 +15,8 @@ use Webkul\Admin\Http\Controllers\Settings\TxnStageRulesController;
 Route::controller(LeadTriageController::class)->prefix('leads')->group(function () {
     Route::post('check-new', 'checkNew')->name('admin.leads.triage_new');
 
+    Route::post('check-review', 'checkReview')->name('admin.leads.triage_review');
+
     Route::post('import-csv', 'import')->name('admin.leads.import_csv');
 
     Route::post('import-db', 'importDb')->name('admin.leads.import_db');

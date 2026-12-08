@@ -39,8 +39,19 @@ class LeadTriageController extends Controller
      */
     public function checkNew(LeadTriageService $triage): RedirectResponse
     {
+        return $this->checkAll($triage, [LeadStageService::RAW_LEAD, LeadStageService::NEEDS_REVIEW], 'new leads', 'Check new leads');
+    }
+
+    /** "Re-check all" (Human Review Needed): every lead in Needs Review, same time budget. */
+    public function checkReview(LeadTriageService $triage): RedirectResponse
+    {
+        return $this->checkAll($triage, [LeadStageService::NEEDS_REVIEW], 'leads in Needs Review', 'Re-check all');
+    }
+
+    private function checkAll(LeadTriageService $triage, array $roles, string $what, string $button): RedirectResponse
+    {
         $leads = Lead::query()
-            ->whereIn('lead_pipeline_stage_id', app(StageRoles::class)->stageIds([LeadStageService::RAW_LEAD, LeadStageService::NEEDS_REVIEW]))
+            ->whereIn('lead_pipeline_stage_id', app(StageRoles::class)->stageIds($roles))
             ->orderBy('id')->get();
         $deadline = microtime(true) + config('lead_triage.import.check_seconds', 200);
         $ready = $review = $left = 0;
@@ -56,16 +67,16 @@ class LeadTriageController extends Controller
         }
 
         if ($leads->isEmpty()) {
-            return back()->with('success', 'No new leads to check.');
+            return back()->with('success', "No {$what} to check.");
         }
 
         $checked = $ready + $review;
-        $message = "Checked {$checked} new leads: {$ready} ready for a booking link, {$review} need review.";
+        $message = "Checked {$checked} {$what}: {$ready} ready for a booking link, {$review} need review.";
 
         \Webkul\Admin\Support\Contact\PipelineEvents::record('leads_checked', "Checked {$checked} ".($checked === 1 ? 'lead' : 'leads').": {$ready} ready, {$review} need review"
             .($left ? ", {$left} left for later" : ''), ['checked' => $checked, 'ready' => $ready, 'review' => $review, 'check_left' => $left]);
 
-        return back()->with('success', $left ? "{$message} {$left} left: press Check new leads again." : $message);
+        return back()->with('success', $left ? "{$message} {$left} left: press {$button} again." : $message);
     }
 
     /** Upserts the leads in the chosen CSV file; the result is shown above the leads list. */

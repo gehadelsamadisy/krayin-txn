@@ -54,6 +54,11 @@
                     'icon' => 'alert',
                     'title' => 'New leads with a problem ('.$problemLeads->count().')',
                     'text' => 'In the Needs review stage. Open the lead, fix what the reason says (or decide what to do with it) and run the lead check again.',
+                    'aside' => bouncer()->hasPermission('leads.edit')
+                        ? '<form method="POST" action="'.e(route('admin.leads.triage_review')).'" style="margin-left: auto;" onsubmit="this.querySelector(\'button\').disabled = true; this.querySelector(\'button\').innerText = \'Checking...\';">'
+                            .csrf_field()
+                            .'<button type="submit" class="secondary-button" title="Run the lead check again on every lead in Needs Review: fixed leads move to Raw Lead, the rest get an up-to-date reason">Re-check all</button></form>'
+                        : null,
                 ])
                 @foreach ($problemLeads as $problem)
                     <div class="ar-row">
