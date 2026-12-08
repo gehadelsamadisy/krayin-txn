@@ -150,10 +150,15 @@ final class LeadTriageService
         // Roof replacement: no booking link until the roof report is in
         // (staff set "Roof Report Received").
         $needsRoofReport = $flow === 'roof_report' && $stageRole !== LeadStageService::ROOF_REPORT_RECEIVED;
+        // Already further on (a visit or a booking link exists), though the lead sits in an early stage.
+        $progress = $open ? $this->progress($lead) : null;
 
         if (! $open) {
             $review = false;
             $next = 'None: the lead is '.($lead->stage?->name ?? 'past this step');
+        } elseif ($progress) {
+            $review = false;
+            $next = "None: {$progress[1]}, so the lead belongs in ".StageRoles::label($progress[0]);
         } elseif ($reasons) {
             $review = true;
             $next = 'Review: '.implode('; ', $reasons);
@@ -181,6 +186,8 @@ final class LeadTriageService
         }
 
         $moved = $open && match (true) {
+            // A visit or a booking link exists: the stage that matches it.
+            $progress !== null => $this->stages->catchUp($lead, $progress[0]),
             // Something a person has to fix (reason in Next Action).
             $review => $this->stages->needsReview($lead),
             // Into the Roof Replacement pipeline (only roof leads have those stages).
@@ -235,6 +242,59 @@ final class LeadTriageService
         ]));
 
         return ['missing' => $missing, 'service' => $unrecognised && $service !== null ? $service : null];
+    }
+
+    /**
+     * [stage role, why] when the lead has already moved on: its latest visit
+     * decides (booked → Appointment scheduled, done → Visit done, cancelled →
+     * Canceled); with no visit, a booking link sent → Contacted. Null when
+     * neither exists. Visits are the lead's own; the contact's visits count
+     * only when the contact has no other lead (so one lead's visit doesn't
+     * move another).
+     */
+    private function progress(Lead $lead): ?array
+    {
+        $personId = (int) $lead->person_id;
+        $onlyLead = $personId && DB::table('leads')->where('person_id', $personId)->count() === 1;
+
+        $visit = DB::table('activities as a')
+            ->where('a.type', 'meeting')
+            ->where(function ($q) use ($lead, $personId, $onlyLead) {
+                $q->whereIn('a.id', DB::table('lead_activities')->where('lead_id', $lead->id)->select('activity_id'));
+
+                if ($onlyLead) {
+                    $q->orWhereIn('a.id', DB::table('person_activities')->where('person_id', $personId)->select('activity_id'));
+                }
+            })
+            ->orderByDesc('a.schedule_from')
+            ->orderByDesc('a.id')
+            ->first(['a.is_done', 'a.title', 'a.additional']);
+
+        // A worker's own task is not a customer visit.
+        if ($visit && data_get(json_decode((string) $visit->additional, true), 'txn.kind') === 'worker_task') {
+            $visit = null;
+        }
+
+        if ($visit) {
+            return match (true) {
+                ! $visit->is_done => [StageRoles::SCHEDULED, 'a visit is booked'],
+                str_starts_with((string) $visit->title, 'Cancelled') => [StageRoles::CANCELED, 'the visit was cancelled'],
+                default => [StageRoles::VISIT_DONE, 'the visit is done'],
+            };
+        }
+
+        $linkSent = DB::table('calcom_booking_links')
+            ->where(function ($q) use ($lead, $personId, $onlyLead) {
+                $q->where('lead_id', $lead->id);
+
+                // Older links were made per contact (no lead).
+                if ($onlyLead) {
+                    $q->orWhere(fn ($q) => $q->whereNull('lead_id')->where('person_id', $personId));
+                }
+            })
+            ->exists();
+
+        return $linkSent ? [StageRoles::CONTACTED, 'a booking link was sent'] : null;
     }
 
     public static function hasPhone(Person $person): bool

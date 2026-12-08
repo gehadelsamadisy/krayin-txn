@@ -48,18 +48,31 @@
             </div>
         </div>
 
-        @if ($problemLeads->isNotEmpty())
+        @php($recheckRunning = $recheck && ! $recheck['finished'] && ! $recheck['stale'])
+        @if ($problemLeads->isNotEmpty() || $recheckRunning)
             <section class="tc tc-card is-plain">
                 @include('admin::settings.txn.partials.card-head', [
                     'icon' => 'alert',
                     'title' => 'New leads with a problem ('.$problemLeads->count().')',
                     'text' => 'In the Needs review stage. Open the lead, fix what the reason says (or decide what to do with it) and run the lead check again.',
                     'aside' => bouncer()->hasPermission('leads.edit')
-                        ? '<form method="POST" action="'.e(route('admin.leads.triage_review')).'" style="margin-left: auto;" onsubmit="this.querySelector(\'button\').disabled = true; this.querySelector(\'button\').innerText = \'Checking...\';">'
+                        ? '<form method="POST" action="'.e(route('admin.leads.triage_review')).'" style="margin-left: auto;" onsubmit="this.querySelector(\'button\').disabled = true; this.querySelector(\'button\').innerText = \'Starting...\';">'
                             .csrf_field()
-                            .'<button type="submit" class="secondary-button" title="Run the lead check again on every lead in Needs Review: fixed leads move to Raw Lead, the rest get an up-to-date reason">Re-check all</button></form>'
+                            .'<button type="submit" class="secondary-button"'.($recheckRunning ? ' disabled' : '').' title="Run the lead check again on every lead in Needs Review, in the background: each lead goes to the stage that fits it, the rest get an up-to-date reason">'
+                            .($recheckRunning ? 'Re-checking...' : 'Re-check all').'</button></form>'
                         : null,
                 ])
+                @if ($recheck)
+                    <div class="ar-row" style="font-size: 13px;">
+                        @if ($recheckRunning)
+                            <span><strong>Re-check running:</strong> {{ $recheck['done'] }} of {{ $recheck['total'] }} leads checked. Refresh the page to see more.</span>
+                        @elseif ($recheck['stale'])
+                            <span><strong>Last re-check stopped</strong> after {{ $recheck['done'] }} of {{ $recheck['total'] }} leads (is the queue worker running?). Press Re-check all to try again.</span>
+                        @else
+                            <span><strong>Last re-check</strong> ({{ \Carbon\Carbon::parse($recheck['started_at'])->diffForHumans() }}{{ $recheck['by'] ? ', '.$recheck['by'] : '' }}): {{ $recheck['total'] }} leads checked, {{ $recheck['ready'] }} moved on, {{ $recheck['review'] }} still need review{{ $recheck['failed'] ? ', '.$recheck['failed'].' failed (see laravel.log)' : '' }}.</span>
+                        @endif
+                    </div>
+                @endif
                 @foreach ($problemLeads as $problem)
                     <div class="ar-row">
                         <div>

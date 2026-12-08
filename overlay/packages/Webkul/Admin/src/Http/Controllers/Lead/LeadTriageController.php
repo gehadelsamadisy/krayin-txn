@@ -9,8 +9,10 @@ use Throwable;
 use Webkul\Admin\Http\Controllers\Controller;
 use Webkul\Admin\Support\Contact\LeadCsvImportService;
 use Webkul\Admin\Support\Contact\LeadDbImportService;
+use Webkul\Admin\Support\Contact\LeadRecheckRun;
 use Webkul\Admin\Support\Contact\LeadStageService;
 use Webkul\Admin\Support\Contact\LeadTriageService;
+use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Admin\Support\Contact\StageRoles;
 use Webkul\Lead\Models\Lead;
 
@@ -33,50 +35,41 @@ class LeadTriageController extends Controller
     }
 
     /**
-     * Every lead in Raw Lead or Needs Review, until the time budget runs out
-     * (each check can look up a map location; the server stops requests
-     * after 300 s). Leads left over stay where they are for the next click.
+     * "Check new leads" (leads list): every lead in Raw Lead or Needs Review,
+     * checked in the background (LeadRecheckRun) so the page answers at once.
      */
-    public function checkNew(LeadTriageService $triage): RedirectResponse
+    public function checkNew(): RedirectResponse
     {
-        return $this->checkAll($triage, [LeadStageService::RAW_LEAD, LeadStageService::NEEDS_REVIEW], 'new leads', 'Check new leads');
+        return $this->checkAll('new', [LeadStageService::RAW_LEAD, LeadStageService::NEEDS_REVIEW], 'new leads');
     }
 
-    /** "Re-check all" (Human Review Needed): every lead in Needs Review, same time budget. */
-    public function checkReview(LeadTriageService $triage): RedirectResponse
+    /** "Re-check all" (Human Review Needed): every lead in Needs Review, in the background. */
+    public function checkReview(): RedirectResponse
     {
-        return $this->checkAll($triage, [LeadStageService::NEEDS_REVIEW], 'leads in Needs Review', 'Re-check all');
+        return $this->checkAll('review', [LeadStageService::NEEDS_REVIEW], 'leads in Needs Review');
     }
 
-    private function checkAll(LeadTriageService $triage, array $roles, string $what, string $button): RedirectResponse
+    private function checkAll(string $kind, array $roles, string $what): RedirectResponse
     {
-        $leads = Lead::query()
-            ->whereIn('lead_pipeline_stage_id', app(StageRoles::class)->stageIds($roles))
-            ->orderBy('id')->get();
-        $deadline = microtime(true) + config('lead_triage.import.check_seconds', 200);
-        $ready = $review = $left = 0;
-
-        foreach ($leads as $lead) {
-            if (microtime(true) >= $deadline) {
-                $left++;
-
-                continue;
-            }
-
-            $triage->check($lead)['review'] ? $review++ : $ready++;
+        if (LeadRecheckRun::running($kind)) {
+            return back()->with('warning', "A check of the {$what} is already running. Refresh the page to see how far it is.");
         }
 
-        if ($leads->isEmpty()) {
+        $ids = Lead::query()
+            ->whereIn('lead_pipeline_stage_id', app(StageRoles::class)->stageIds($roles))
+            ->orderBy('id')->pluck('id')->all();
+
+        if (! $ids) {
             return back()->with('success', "No {$what} to check.");
         }
 
-        $checked = $ready + $review;
-        $message = "Checked {$checked} {$what}: {$ready} ready for a booking link, {$review} need review.";
+        $by = auth()->guard('user')->user()?->name;
+        LeadRecheckRun::start($kind, $ids, $by);
 
-        \Webkul\Admin\Support\Contact\PipelineEvents::record('leads_checked', "Checked {$checked} ".($checked === 1 ? 'lead' : 'leads').": {$ready} ready, {$review} need review"
-            .($left ? ", {$left} left for later" : ''), ['checked' => $checked, 'ready' => $ready, 'review' => $review, 'check_left' => $left]);
+        $count = count($ids);
+        PipelineEvents::record('leads_checked', "Started checking {$count} {$what} in the background".($by ? " ({$by})" : ''), ['checked' => $count, 'kind' => $kind]);
 
-        return back()->with('success', $left ? "{$message} {$left} left: press {$button} again." : $message);
+        return back()->with('success', "Checking {$count} {$what} in the background. Refresh the page in a minute to see the results.");
     }
 
     /** Upserts the leads in the chosen CSV file; the result is shown above the leads list. */

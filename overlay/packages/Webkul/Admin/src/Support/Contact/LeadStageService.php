@@ -211,6 +211,17 @@ final class LeadStageService
         return $this->moveLead($lead, self::VISIT_DONE, self::BEFORE_VISIT_DONE);
     }
 
+    /**
+     * The lead check found the lead further on than its stage says (a visit
+     * or a booking link exists, LeadTriageService::progress): from an early
+     * stage (New lead, Needs review, the roof stages) to the stage with
+     * $role. False when the lead's pipeline has no stage with that role.
+     */
+    public function catchUp($lead, string $role): bool
+    {
+        return $this->moveLead($lead, $role, [self::RAW_LEAD, self::NEEDS_REVIEW, self::WAITING_ROOF_REPORT, self::ROOF_REPORT_RECEIVED]);
+    }
+
     /** The worker took "done" back: Visit done → Appointment scheduled (only if the lead is still in Visit done). */
     public function visitReopened($lead): bool
     {

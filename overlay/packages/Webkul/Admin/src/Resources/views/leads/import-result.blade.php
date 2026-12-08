@@ -47,7 +47,7 @@
 
                         @if (! empty($import['check_left']))
                             <br>
-                            <strong style="display: inline;">{{ $plural($import['check_left'], 'lead') }} not checked yet</strong> (time limit): they are in Raw Lead. Press "Check new leads" until none are left.
+                            <strong style="display: inline;">{{ $plural($import['check_left'], 'lead') }} not checked yet</strong> (time limit): they are in Raw Lead. Press "Check new leads" to check them in the background.
                         @endif
                     </div>
                 @endif

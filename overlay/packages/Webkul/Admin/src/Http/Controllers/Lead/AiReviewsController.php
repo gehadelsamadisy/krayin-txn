@@ -83,6 +83,7 @@ class AiReviewsController extends Controller
             'canDecide' => bouncer()->hasPermission('ai_reviews.decide'),
             'channels' => ReplyBookingEngine::CHANNELS,
             'problemLeads' => in_array($status, ['pending', 'all'], true) ? \Webkul\Admin\Support\Contact\HumanReview::problemLeads() : collect(),
+            'recheck' => \Webkul\Admin\Support\Contact\LeadRecheckRun::status('review'),
         ]);
     }
 
