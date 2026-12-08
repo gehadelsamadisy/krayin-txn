@@ -179,6 +179,30 @@ Artisan::command('txn:import-leads {--hours=48 : leads received in the last N ho
     return $result['skipped'] ? 1 : 0;
 })->purpose('Import leads from the lead database (MySQL integration) into Krayin');
 
+// One-time: the old TXN lead sheet, cleaned by sheet-import/clean_sheet.py (kept
+// outside this public repo). Prints counts only (no customer details).
+Artisan::command('txn:import-sheet {path : leads-cleaned.csv inside the container} {--dry-run : run everything, then roll back}', function (Webkul\Admin\Support\Contact\SheetImportService $import) {
+    $result = $import->import((string) $this->argument('path'), (bool) $this->option('dry-run'));
+
+    foreach ($result['errors'] as $error) {
+        $this->error($error);
+    }
+
+    if ($result['errors']) {
+        return 1;
+    }
+
+    $this->info(($result['dry_run'] ? 'DRY RUN, nothing saved. ' : '')."{$result['rows']} rows: {$result['created']} new leads, "
+        ."{$result['existing']} already imported. Contacts: {$result['contacts_new']} new, {$result['contacts_matched']} matched to existing contacts by phone/email. "
+        ."Fix data: {$result['fix_data']}.");
+
+    foreach ($result['by_stage'] as $stage => $count) {
+        $this->line(sprintf('  %4d  %s', $count, $stage));
+    }
+
+    return 0;
+})->purpose('Import the cleaned old TXN lead sheet (leads-cleaned.csv) into Krayin');
+
 // One-time: real emails and phone numbers back on contacts imported while testing.
 // Prints contact ids only (no customer details).
 Artisan::command('txn:restore-contacts {--dry-run : show what would change, save nothing}', function (Webkul\Admin\Support\Contact\LeadDbImportService $import) {
