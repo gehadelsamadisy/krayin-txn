@@ -209,6 +209,34 @@ final class LeadTriageService
     }
 
     /** A usable phone number (US or not) among the person's contact numbers. */
+    /**
+     * What is wrong with the lead, from its own data only: no address lookup,
+     * nothing saved or moved. For the review list, when the full check has
+     * never run on a lead (moved to Needs review by hand, older leads).
+     *
+     * @return array{missing: string[], service: ?string} missing in lower case
+     *         (name, email, phone, street address, service); service = the
+     *         unrecognised service text, null when recognised or empty
+     */
+    public function quickProblems(Lead $lead): array
+    {
+        $person = $lead->person;
+        $attribute = $this->leadAttribute('csv_service_name');
+        $service = ContactDataNormalizer::text($attribute ? $lead->getCustomAttributeValue($attribute) : null)
+            ?? ContactDataNormalizer::text(explode(' - ', (string) $lead->title)[0] ?: null);
+        $unrecognised = $this->classify($service)[1] === 'review';
+
+        $missing = array_keys(array_filter([
+            'name' => ! $person || ContactDataNormalizer::text($person->name) === null,
+            'email' => ! $person || ! collect($person->emails ?? [])->contains(fn ($row) => ContactDataNormalizer::email($row['value'] ?? null)),
+            'phone' => ! $person || ! self::hasPhone($person),
+            'street address' => ! $person || ! $this->locator->storedAddress($person)['has_street'],
+            'service' => $unrecognised && $service === null,
+        ]));
+
+        return ['missing' => $missing, 'service' => $unrecognised && $service !== null ? $service : null];
+    }
+
     public static function hasPhone(Person $person): bool
     {
         return collect($person->contact_numbers ?? [])->contains(fn ($row) => ContactDataNormalizer::phone($row['value'] ?? null));

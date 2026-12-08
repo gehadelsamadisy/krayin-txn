@@ -64,7 +64,8 @@
                                 <span>{{ $problem->person_name ?: 'No contact' }}</span>
                             </div>
                             <div class="ar-reason"><strong>{{ $problem->title ?: 'Lead #'.$problem->id }}</strong></div>
-                            <div class="ar-reason"><strong>Why:</strong> {{ $problem->reason }}</div>
+                            <div class="ar-reason"><strong>Why:</strong> {{ $problem->summary }}</div>
+                            <div class="ar-reason" style="color: #6b7280; font-size: 12px;">{{ $problem->reason }}</div>
                         </div>
                         <div class="ar-actions" style="align-items: flex-start;">
                             <a href="{{ route('admin.leads.view', $problem->id) }}" class="primary-button">Open lead</a>
