@@ -28,22 +28,25 @@ use Webkul\Contact\Models\Person;
 use Webkul\Lead\Models\Lead;
 
 /**
- * AI replies. A customer writes on Yelp, by email or by text; the AI only
- * ever sends times, nothing else:
+ * AI replies. A customer writes on Yelp, by email or by text; the AI sends
+ * times and books the time the customer picks, with no person in between:
  *
  *   wrote, never offered times   -> times + a booking link (offerFirstTimes)
  *   asks for times, any wording  -> a NEW link with fresh times, the older
  *   ("when are you free?",          link shut off (LinkRenewer), sent on the
  *    "none of these work",          same channel; the follow-up cycle starts
  *    "sorry I was busy")            again from the new link
+ *   picks an offered time        -> details the booking page needs? asked for
+ *                                   first (ask_details); then booked in Cal.com,
+ *                                   confirmation on the same channel (chose)
+ *   only the details asked for   -> the time chosen earlier is booked
  *   anything else                -> a person (Leads > AI reviews), with the
- *   (picks a time, details,         AI's reading; a chosen time can be booked
- *    question, move, cancel,        there by an admin (Approve)
+ *   (question, move, cancel,        AI's reading
  *    unsure, ...)
  *
- * AI guard (txn.guard_ai_booking, "AI guard"): while on, the AI sends nothing
- * except to the test contacts (calcom.test_person_ids); every message goes to
- * AI reviews with what the AI would have sent.
+ * AI guard (txn.guard_ai_booking, "AI guard"): while on, the AI sends and books
+ * nothing except for the test contacts (calcom.test_person_ids); every message
+ * goes to AI reviews with what the AI would have done (a chosen time: Approve).
  *
  * The AI (ReplyClassifier) only classifies; what is sent is always a template
  * (automation.ai.templates) and every channel guard applies. Runs on the queue
@@ -185,7 +188,7 @@ final class ReplyBookingEngine
             return;
         }
 
-        // The AI only sends times. Everything else is for a person.
+        // The AI sends times and books a chosen time. Everything else is for a person.
         if ($result['intent'] === 'wants_times') {
             $this->sendFreshTimes($reply, $link, $lead, $person, $result);
 
@@ -193,8 +196,14 @@ final class ReplyBookingEngine
         }
 
         if ($result['intent'] === 'pick' && $chosen !== null) {
-            DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_pending_slot' => $chosen, 'updated_at' => now()]);
-            $this->review('booking', 'The customer chose '.PipelineEvents::slotLabel($chosen, $link->timezone).' in their reply: book it by hand (Approve) or answer them.', $reply, $link, $lead, $person, $result, $chosen);
+            $this->chose($chosen, $reply, $this->fresh($link->id), $lead, $person, $result);
+
+            return;
+        }
+
+        // Only the details asked for a time chosen earlier: book that time now.
+        if ($result['intent'] === 'details' && $link->ai_pending_slot) {
+            $this->chose($link->ai_pending_slot, $reply, $this->fresh($link->id), $lead, $person, $result);
 
             return;
         }
@@ -277,15 +286,24 @@ final class ReplyBookingEngine
     }
 
     /**
-     * NOT USED since 2026-12-02: the AI no longer books or asks for details
-     * (it only sends times). Kept so it can be switched back on.
-     * The customer chose $slot: ask for missing details, or book (or review while the guard is on).
+     * The customer chose $slot: the AI books it, with no person in between.
+     * Details the booking page needs are asked for first (template ask_details,
+     * at most max_detail_asks times). A time taken since it was offered gets
+     * fresh times in a new link. With the AI guard on (not a test contact):
+     * nothing is sent or booked; an admin approves it in AI reviews.
      */
     private function chose(string $slot, array $reply, object $link, ?Lead $lead, Person $person, array $result): void
     {
+        if (! self::aiMayAct($person)) {
+            DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_pending_slot' => $slot, 'updated_at' => now()]);
+            $this->review('booking', 'The customer chose '.PipelineEvents::slotLabel($slot, $link->timezone).'. The AI guard is on, so nothing was booked or sent: approve to book it.', $reply, $link, $lead, $person, $result, $slot);
+
+            return;
+        }
+
         if (! $this->slotFree($link, $slot)) {
-            // Taken since it was offered: new times, not counted as a round.
-            $this->newRound($reply, $link, $lead, $person, false, $result, 'Sorry, that time was just taken. ');
+            // Taken since it was offered: fresh times in a new link.
+            $this->sendFreshTimes($reply, $link, $lead, $person, $result);
 
             return;
         }
@@ -307,13 +325,6 @@ final class ReplyBookingEngine
             PipelineEvents::record('ai_details_asked', 'Asked '.PipelineEvents::name($person).' for '.self::joinWords(array_values($missing)).' before booking '.PipelineEvents::slotLabel($slot, $link->timezone)." ({$sent['status']})", [
                 'slot' => $slot, 'missing' => array_keys($missing), 'send' => $sent,
             ], $lead, $person);
-
-            return;
-        }
-
-        if (config('txn.guard_ai_booking', true)) {
-            DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_pending_slot' => $slot, 'updated_at' => now()]);
-            $this->review('booking', 'The AI booking guard is on: approve to book '.PipelineEvents::slotLabel($slot, $link->timezone).'.', $reply, $link, $lead, $person, $result, $slot);
 
             return;
         }

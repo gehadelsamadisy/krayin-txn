@@ -2,9 +2,10 @@
 
 /*
  * AI replies check (Support\Ai: ReplyClassifier, ReplyBookingEngine,
- * ReplyResponder; Leads > AI reviews; the AI guard). Since 2026-12-02 the AI
- * only sends times (first times, and a new link when a customer asks for
- * times); everything else, a chosen time included, goes to AI reviews.
+ * ReplyResponder; Leads > AI reviews; the AI guard). The AI sends times (first
+ * times, and a new link when a customer asks for times) and books the time a
+ * customer picks (asking for missing details first); everything else goes to
+ * AI reviews. AI guard on: only the test contacts get anything from the AI.
  *
  * Run inside the Krayin container, after the migrations:
  *   docker cp tests/ai-reply-check.php krayin:/var/www/laravel-crm/tests/
@@ -187,12 +188,18 @@ try {
     config(['automation.ai.enabled' => true]);
 
     // -----------------------------------------------------------------
-    $section = 'Guard on: admin review, then Approve';
+    $section = 'Guard on, not a test contact: admin review, then Approve';
+    $testIds = (array) config('calcom.test_person_ids');
+    config(['calcom.test_person_ids' => array_values(array_diff($testIds, [$person->id]))]);
+    $mailCount = $mails()->count();
     $ai = [$pick(2)];
     $reply($lead, $person, 'The second one works');
     $rows = $reviews($lead);
-    $check('A clear choice waits for an admin', $rows->count() === 1 && $rows[0]->kind === 'booking' && $rows[0]->proposed_slot === $times[1], json_encode($rows));
-    $check('Nothing booked in Cal.com yet', $made === []);
+    $check('A clear choice waits for an admin', $rows->count() === 1 && $rows[0]->kind === 'booking' && $rows[0]->proposed_slot === $times[1] && str_contains((string) $rows[0]->reason, 'AI guard is on'), json_encode($rows));
+    $check('Nothing booked in Cal.com yet, nothing sent', $made === [] && $mails()->count() === $mailCount);
+
+    // Approve still needs the Cal.com guard to allow the contact (a test contact again).
+    config(['calcom.test_person_ids' => $testIds]);
 
     $result = app(ReplyBookingEngine::class)->decide((int) $rows[0]->id, 'approve', $adminId);
     $check('Approve books the time', $result['ok'] && count($made) === 1 && CarbonImmutable::parse(reset($made)['start'])->setTimezone($tz)->format('Y-m-d\TH:i') === $times[1], $result['message']);
@@ -206,21 +213,42 @@ try {
     $check('A reply after booking is ignored (link booked)', $reviews($lead)->count() === 1);
 
     // -----------------------------------------------------------------
-    $section = 'Guard off: a chosen time still goes to a person';
+    $section = 'Guard off: the AI books a chosen time by itself';
     config(['txn.guard_ai_booking' => false]);
     [$person, $lead, $linkId] = $customer(null);
     $ai = [$pick(1)];
     $before = count($made);
     $mailCount = $mails()->count();
     $reply($lead, $person, '9 am works');
-    $check('A chosen time is not booked by the AI', count($made) === $before && ! $link($linkId)->ai_booked_at);
-    $check('... it waits in AI reviews with the time', $reviews($lead)->count() === 1 && $reviews($lead)[0]->kind === 'booking' && $reviews($lead)[0]->proposed_slot === $times[0]);
-    $check('... and nothing is sent to the customer (no details asked)', $mails()->count() === $mailCount);
+    $asked = $mails()->slice($mailCount)->last();
+    $check('Phone missing: the AI asks for it first, nothing booked yet', count($made) === $before && ! $link($linkId)->ai_booked_at
+        && $asked && str_contains((string) $asked->getTextBody(), 'Phone number') && $link($linkId)->ai_pending_slot === $times[0], $asked ? mb_substr((string) $asked->getTextBody(), 0, 200) : 'no mail');
+    $check('... no admin review', $reviews($lead)->count() === 0);
 
     $ai = [['intent' => 'details', 'choice' => 0, 'confidence' => 0.9, 'fields' => [['key' => "txn_person_{$person->id}_phone", 'value' => '(713) 555-0122']]]];
     $reply($lead, $person, 'my cell is 713 555 0122');
-    $check('Details sent: not booked, to AI reviews', count($made) === $before && $reviews($lead)->count() === 2);
+    $last = end($made);
+    $check('Details sent: the AI books the time chosen earlier, no person', count($made) === $before + 1 && $link($linkId)->ai_booked_at
+        && CarbonImmutable::parse($last['start'])->setTimezone($tz)->format('Y-m-d\TH:i') === $times[0] && $reviews($lead)->count() === 0);
+    $check('... with the phone on the booking', str_contains(preg_replace('/\D/', '', json_encode($last['request']['bookingFieldsResponses'] ?? [])), '7135550122'), json_encode($last['request']['bookingFieldsResponses'] ?? []));
+    $check('... confirmation sent in the same thread', str_contains((string) $mails()->last()?->getTextBody(), 'booked'));
+
+    // A customer who already has every detail: booked straight from the reply.
+    [$person, $lead, $linkId] = $customer('+17135550144');
+    $ai = [$pick(3)];
+    $before = count($made);
+    $reply($lead, $person, 'The 1pm one please');
+    $check('Every detail known: booked at once from the reply', count($made) === $before + 1 && $link($linkId)->ai_booked_at && $reviews($lead)->count() === 0
+        && DB::table('txn_events')->where('event', 'ai_booked')->where('lead_id', $lead->id)->exists());
     config(['txn.guard_ai_booking' => true]);
+
+    // -----------------------------------------------------------------
+    $section = 'Guard on, test contact: the AI books';
+    [$person, $lead, $linkId] = $customer('+17135550155');
+    $ai = [$pick(2)];
+    $before = count($made);
+    $reply($lead, $person, 'second one');
+    $check('A test contact is booked by the AI even with the guard on', count($made) === $before + 1 && $link($linkId)->ai_booked_at && $reviews($lead)->count() === 0);
 
     // -----------------------------------------------------------------
     $section = 'Problems always go to an admin';

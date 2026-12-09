@@ -985,25 +985,32 @@ manual copying.
 
 ### AI replies (customer writes by Yelp, email or text)
 
-**Since 2026-12-02 the AI only sends times.** A customer who writes before
+**The AI sends times and books the time a customer picks** (booking by the AI
+switched back on 2026-12-09; from 2026-12-02 to then a chosen time waited for
+an admin). A customer who writes before
 being offered times gets times and a link (`offerFirstTimes`); any message
 asking for times (intent `wants_times`: "when are you available?", "none of
 these work", "sorry I was busy") gets a **new link with fresh times**, the
 older link is shut off (`LinkRenewer`) and the follow-up cycle starts again
-from the new link. Everything else (a chosen time, details, questions,
-reschedule/cancel, anything unclear) goes to **Human Review Needed** (sidebar;
+from the new link. A **chosen time** is booked by the AI with no person in
+between (`chose`): details the booking page needs are asked for first
+(template "details needed", at most `max_detail_asks` times); a reply with only
+those details books the time chosen earlier; a time taken since it was offered
+gets fresh times in a new link. Everything else (questions,
+reschedule/cancel, anything unclear, a booking that failed) goes to **Human Review Needed** (sidebar;
 route `admin.leads.ai_reviews`, permission `ai_reviews`, formerly "AI
-reviews"), where an admin can still book a chosen time (Approve). That page
+reviews"), where an admin can also book a time (Approve). That page
 also lists **new leads with a problem** (Needs review stage, with the lead
 check's reason; `Support\Contact\HumanReview`). The sidebar item shows how
 many wait (replies + Needs review leads), lead cards on the Leads board whose
 reply waits get a **Needs reply** tag, and the staff email "A customer reply
 needs a human" is ticked by default. **AI guard** (Safety,
-`txn.guard_ai_booking`, on by default): the AI sends nothing except to the
-test contacts (`calcom.test_person_ids`); every message goes to Human Review
-Needed with what the AI would have sent. The AI no longer books, asks for details or
-counts rounds (`max_rounds` / `max_detail_asks` are unused). The description
-below is the earlier behaviour, kept for reference.
+`txn.guard_ai_booking`, on by default): the AI sends and books nothing except
+for the test contacts (`calcom.test_person_ids`); every message goes to Human
+Review Needed with what the AI would have done (a chosen time: Approve). The AI
+no longer counts rounds (`max_rounds` is unused; new times always come in a new
+link). The description below is the earlier behaviour, kept for reference; the
+"Picks an offered time" part applies again.
 
 Instead of clicking the booking link, a customer can answer "the second one",
 "Tuesday at 11 works" or "none of these work" on Yelp, by email or by text.

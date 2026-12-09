@@ -27,7 +27,7 @@
                 <h1>Human Review Needed</h1>
                 <p>
                     Everything that waits for a person: new leads the lead check could not pass (out of area, missing service, address not found ...) and customer replies the AI does not answer itself.
-                    The AI only sends times (to a customer who writes before getting any, and to anyone asking for times); a chosen time, a question, details and anything unclear wait here.
+                    The AI sends times (to a customer who writes before getting any, and to anyone asking for times) and books the time a customer picks. A question, a move or cancellation, a booking that could not be made and anything unclear wait here; while the AI guard is on, chosen times wait here too.
                     The AI guard is <strong>{{ $guardOn ? 'on' : 'off' }}</strong>{{ $guardOn ? ': the AI sends nothing except to the test contacts, so every reply waits here with what it would have sent.' : '.' }}
                     @unless ($engineOn) AI replies are <strong>off</strong> (Settings &gt; TXN Settings &gt; Automation). @endunless
                 </p>

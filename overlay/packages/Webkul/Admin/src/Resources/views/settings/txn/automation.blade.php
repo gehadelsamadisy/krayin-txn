@@ -368,7 +368,7 @@
 
                     <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])
                         <span>
-                            The AI only sends times: to a customer who writes before being offered any, and to any reply asking for times (a new link with fresh times; the old link is shut off and the follow-ups start again). Everything else (a chosen time, details, questions, moves, cancellations, anything unclear) waits on Human Review Needed for a person.
+                            The AI sends times to a customer who writes before being offered any, and to any reply asking for times (a new link with fresh times; the old link is shut off and the follow-ups start again). When a customer picks one of the times, the AI books it: it asks for any missing details first, then books in Cal.com and sends the confirmation. Everything else (questions, moves, cancellations, anything unclear) waits on Human Review Needed for a person.
                             The <strong>AI guard</strong> (Safety) is <strong>{{ $aiGuardOn ? 'on' : 'off' }}</strong>:
                             {{ $aiGuardOn ? 'the AI sends nothing except to the test contacts; every reply goes to Human Review Needed with what the AI would have sent.' : 'the AI sends times to customers as described.' }}
                             Replies are read only while the Yelp, Email replies or Incoming texts intake above is on. The answers go out through the same channel and its guard.
