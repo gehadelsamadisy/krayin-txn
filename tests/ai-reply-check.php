@@ -141,7 +141,8 @@ try {
     $n = 0;
 
     // A customer with a lead and an open booking link offering $times.
-    // $phone null = the booking page asks for the phone.
+    // $phone null = the booking page asks for the phone. Every customer after
+    // the first gets their own worker, so earlier bookings don't take their times.
     $customer = function (?string $phone) use (&$n, &$questions, &$slugs, $adminId, $settings, $pipeline, $stage, $worker, $times, $tz, $test) {
         $n++;
         $person = app(PersonRepository::class)->create([
@@ -154,12 +155,16 @@ try {
             'lead_pipeline_id' => $pipeline, 'lead_pipeline_stage_id' => $stage, 'person' => ['id' => $person->id],
         ]);
         config(['calcom.test_person_ids' => array_merge((array) config('calcom.test_person_ids'), [$person->id])]);
+        $slotWorker = $n === 1 ? $worker : Worker::query()->create([
+            'name' => "AI Check Worker {$n}", 'is_active' => true, 'start_address' => '1 Check St, Houston, TX',
+            'home_latitude' => 29.76, 'home_longitude' => -95.37, 'work_hours' => [], 'priority' => 1, 'services' => [],
+        ]);
         $eventTypeId = 900000 + $n;
         $slugs[$eventTypeId] = "txn-home-visit-{$person->id}-aicheck{$n}";
         $questions[$eventTypeId] = $phone ? [] : [['slug' => "txn_person_{$person->id}_phone", 'label' => 'Phone number', 'type' => 'phone', 'required' => true]];
         $linkId = DB::table('calcom_booking_links')->insertGetId([
             'person_id' => $person->id, 'lead_id' => $lead->id, 'event_type_slug' => $slugs[$eventTypeId], 'event_type_id' => $eventTypeId,
-            'schedule_id' => 800000 + $n, 'timezone' => $tz, 'slot_workers' => json_encode(array_fill_keys($times, $worker->id)),
+            'schedule_id' => 800000 + $n, 'timezone' => $tz, 'slot_workers' => json_encode(array_fill_keys($times, $slotWorker->id)),
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
