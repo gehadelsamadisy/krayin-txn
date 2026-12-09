@@ -159,9 +159,11 @@ return [
     ],
 
     // AI replies (Support\Ai\ReplyBookingEngine): a customer's message (Yelp,
-    // email, text) is read by an AI that only classifies it. The AI only ever
-    // sends times (template first_times / new_times, with a new booking link);
-    // everything else waits for a person on Leads > AI reviews. Runs while the
+    // email, text) is read by an AI that only classifies it. The AI sends times
+    // (template first_times / new_times, with a new booking link) and books the
+    // time a customer picks: missing details asked first (ask_details), then
+    // "please confirm" (confirm_booking), booked on the customer's yes (confirmed).
+    // Everything else waits for a person on Leads > AI reviews. Runs while the
     // master switch and this switch are on. AI guard (Safety,
     // txn.guard_ai_booking): on = the AI sends nothing except to the test contacts.
     'ai' => [
@@ -176,10 +178,11 @@ return [
         'daily_limit_per_lead' => 5, // AI calls per lead per day; more: admin review
         'max_chars' => 500,          // only the start of a message is read
         'max_rounds' => 3,           // not used since 2026-12-02 (asking for times is always answered)
-        'max_detail_asks' => 2,      // not used since 2026-12-02 (the AI no longer asks for details)
+        'max_detail_asks' => 2,      // times the AI asks for missing details; then a person
+        'confirm_before_booking' => true, // ask "please confirm" (time + details) and book on the yes
 
         // Customer messages. Placeholders: {first_name} {time} {times}
-        // {fields} {link} {company} {rep_name} {rep_cell}.
+        // {fields} {details} {link} {company} {rep_name} {rep_cell}.
         // A customer who writes (Yelp, email, text) before being offered any times
         // gets times and a booking link right away (template first_times), unless
         // they already have a booked visit (staff read that one in the inbox).
@@ -190,6 +193,7 @@ return [
             'confirmed' => 'Thanks {first_name}! You are booked for {time}. You will get a confirmation email from us shortly. - {company}',
             'new_times' => 'No problem, {first_name}. Here are the times we can come: {times}. Reply with the number that works for you, or pick a time here: {link} - {company}',
             'ask_details' => 'Great, {time} works! To confirm the visit, please reply with your {fields}. - {company}',
+            'confirm_booking' => 'Just to confirm your visit, {first_name}: {time}. {details} Reply YES to book it, or tell us what to change. - {company}',
         ],
         // Per service category {category: {kind: text}} (Support\Contact\ServiceTemplates;
         // Settings > TXN Settings > Emails > Service-specific wording). Empty = the templates above.

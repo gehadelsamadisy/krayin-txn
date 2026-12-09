@@ -830,7 +830,7 @@ everything not customized uses the default wording.
 - **Messages:** emails `link`, `reminder`, `final`, `cancelled`, `rescheduled`
   (new: "your appointment was moved", subject / text / closing); texts
   `booking_link`, `reminder`, `final`, `cancelled`, `rescheduled`; AI replies
-  `confirmed`, `new_times`, `ask_details`.
+  `confirmed`, `new_times`, `ask_details`, `confirm_booking`.
 - **Screen:** Emails > "Service-specific wording" (folded). Pick a service
   (tabs, with a count of customized messages), then per message "Uses
   default" + **Customize** (fields prefilled with the default) or **Back to
@@ -994,9 +994,15 @@ these work", "sorry I was busy") gets a **new link with fresh times**, the
 older link is shut off (`LinkRenewer`) and the follow-up cycle starts again
 from the new link. A **chosen time** is booked by the AI with no person in
 between (`chose`): details the booking page needs are asked for first
-(template "details needed", at most `max_detail_asks` times); a reply with only
-those details books the time chosen earlier; a time taken since it was offered
-gets fresh times in a new link. Everything else (questions,
+(template "details needed", at most `max_detail_asks` times); then the customer
+gets **"please confirm"** with the time and every detail the booking will use
+(template `confirm_booking`, column `calcom_booking_links.ai_confirm_sent_at`),
+and the AI books only when they say yes (intent `confirm`, or the same time
+named again). A correction or another offered time sends "please confirm"
+again; a plain no goes to a person; a time taken before the yes gets fresh
+times in a new link. Setting "Ask the customer to confirm the time and details
+before booking" (`automation.ai.confirm_before_booking`, on) off = booked as
+soon as the time and details are known (since 2026-12-09). Everything else (questions,
 reschedule/cancel, anything unclear, a booking that failed) goes to **Human Review Needed** (sidebar;
 route `admin.leads.ai_reviews`, permission `ai_reviews`, formerly "AI
 reviews"), where an admin can also book a time (Approve). That page
@@ -1048,5 +1054,5 @@ customer message that the Yelp, Email replies and Incoming texts intakes save,
   ChatGPT subscription does not include API access: the key is from
   platform.openai.com. Every channel's guard still applies to the answers.
 - Events (Event log, group "AI replies"): `ai_reply_read`, `ai_booked`,
-  `ai_new_times`, `ai_details_asked`, `ai_review_created`, `ai_review_decided`.
+  `ai_new_times`, `ai_details_asked`, `ai_confirm_asked`, `ai_review_created`, `ai_review_decided`.
 - Check: `tests/ai-reply-check.php` (AI, Cal.com and Geocodio faked, rolled back).

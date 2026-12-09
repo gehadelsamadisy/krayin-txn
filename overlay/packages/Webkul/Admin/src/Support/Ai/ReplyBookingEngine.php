@@ -37,9 +37,13 @@ use Webkul\Lead\Models\Lead;
  *    "none of these work",          same channel; the follow-up cycle starts
  *    "sorry I was busy")            again from the new link
  *   picks an offered time        -> details the booking page needs? asked for
- *                                   first (ask_details); then booked in Cal.com,
- *                                   confirmation on the same channel (chose)
- *   only the details asked for   -> the time chosen earlier is booked
+ *                                   first (ask_details); then "please confirm"
+ *                                   with the time and details (confirm_booking)
+ *   only the details asked for   -> the same, for the time chosen earlier
+ *   says yes to "please confirm" -> booked in Cal.com, confirmation on the same
+ *                                   channel (confirmed); a change instead of yes
+ *                                   sends "please confirm" again, a plain no goes
+ *                                   to a person
  *   anything else                -> a person (Leads > AI reviews), with the
  *   (question, move, cancel,        AI's reading
  *    unsure, ...)
@@ -158,14 +162,17 @@ final class ReplyBookingEngine
         }
 
         $times = $this->openTimes($link);
-        $needed = $this->neededDetails($link, $person);
+        // Waiting for a yes: the customer may also correct any detail, not only the missing ones.
+        $pending = $link->ai_confirm_sent_at && $link->ai_pending_slot ? $link->ai_pending_slot : null;
+        $needed = $pending ? $this->allDetails($link, $person) : $this->neededDetails($link, $person);
         $numbered = [];
 
         foreach ($times as $i => $slot) {
             $numbered[$i + 1] = PipelineEvents::slotLabel($slot, $link->timezone);
         }
 
-        $result = $this->classifier->classify($reply['text'], $numbered, $needed);
+        $summary = $pending ? 'Time: '.PipelineEvents::slotLabel($pending, $link->timezone)."\n".implode("\n", $this->confirmLines($link, $person)) : null;
+        $result = $this->classifier->classify($reply['text'], $numbered, $needed, $summary);
         $chosen = $result['choice'] ? $times[$result['choice'] - 1] : null;
 
         PipelineEvents::record('ai_reply_read', 'AI read the '.self::CHANNELS[$reply['channel']].' reply from '.PipelineEvents::name($person).': '.$this->describe($result, $link), [
@@ -189,6 +196,13 @@ final class ReplyBookingEngine
         }
 
         // The AI sends times and books a chosen time. Everything else is for a person.
+        // A yes, or the same time named again with no detail changed ("yes, 11 works").
+        if ($pending && ($result['intent'] === 'confirm' || ($result['intent'] === 'pick' && $chosen === $pending && ! $result['fields']))) {
+            $this->confirmed($pending, $reply, $this->fresh($link->id), $lead, $person, $result);
+
+            return;
+        }
+
         if ($result['intent'] === 'wants_times') {
             $this->sendFreshTimes($reply, $link, $lead, $person, $result);
 
@@ -201,7 +215,7 @@ final class ReplyBookingEngine
             return;
         }
 
-        // Only the details asked for a time chosen earlier: book that time now.
+        // Only details (asked for, or a correction): go on with the time chosen earlier.
         if ($result['intent'] === 'details' && $link->ai_pending_slot) {
             $this->chose($link->ai_pending_slot, $reply, $this->fresh($link->id), $lead, $person, $result);
 
@@ -288,9 +302,12 @@ final class ReplyBookingEngine
     /**
      * The customer chose $slot: the AI books it, with no person in between.
      * Details the booking page needs are asked for first (template ask_details,
-     * at most max_detail_asks times). A time taken since it was offered gets
-     * fresh times in a new link. With the AI guard on (not a test contact):
-     * nothing is sent or booked; an admin approves it in AI reviews.
+     * at most max_detail_asks times); then the customer is asked to confirm the
+     * time and details (template confirm_booking) and it is booked when they
+     * say yes (confirmed). Setting automation.ai.confirm_before_booking off:
+     * booked at once. A time taken since it was offered gets fresh times in a
+     * new link. With the AI guard on (not a test contact): nothing is sent or
+     * booked; an admin approves it in AI reviews.
      */
     private function chose(string $slot, array $reply, object $link, ?Lead $lead, Person $person, array $result): void
     {
@@ -317,7 +334,7 @@ final class ReplyBookingEngine
                 return;
             }
 
-            DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_pending_slot' => $slot, 'ai_detail_asks' => (int) $link->ai_detail_asks + 1, 'updated_at' => now()]);
+            DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_pending_slot' => $slot, 'ai_confirm_sent_at' => null, 'ai_detail_asks' => (int) $link->ai_detail_asks + 1, 'updated_at' => now()]);
 
             $text = $this->template('ask_details', $person, $link, ['time' => PipelineEvents::slotLabel($slot, $link->timezone), 'fields' => self::joinWords(array_values($missing))]);
             $sent = $this->responder->send($reply['channel'], $reply['ref'], $text, $person, $lead);
@@ -325,6 +342,50 @@ final class ReplyBookingEngine
             PipelineEvents::record('ai_details_asked', 'Asked '.PipelineEvents::name($person).' for '.self::joinWords(array_values($missing)).' before booking '.PipelineEvents::slotLabel($slot, $link->timezone)." ({$sent['status']})", [
                 'slot' => $slot, 'missing' => array_keys($missing), 'send' => $sent,
             ], $lead, $person);
+
+            return;
+        }
+
+        if (config('automation.ai.confirm_before_booking', true)) {
+            $this->askConfirm($slot, $reply, $link, $lead, $person);
+
+            return;
+        }
+
+        $booked = $this->book($link, $slot, $person, $lead, $reply['channel'], $reply['ref']);
+
+        if (! $booked['ok']) {
+            $this->review('problem', $booked['reason'], $reply, $link, $lead, $person, $result, $slot);
+        }
+    }
+
+    /** "Please confirm": the chosen time and the details the booking will use; booked only on a yes. */
+    private function askConfirm(string $slot, array $reply, object $link, ?Lead $lead, Person $person): void
+    {
+        DB::table('calcom_booking_links')->where('id', $link->id)->update(['ai_pending_slot' => $slot, 'ai_confirm_sent_at' => now(), 'updated_at' => now()]);
+
+        $label = PipelineEvents::slotLabel($slot, $link->timezone);
+        $lines = $this->confirmLines($link, $person);
+        $details = $lines ? implode('; ', $lines).'.' : '';
+        $sent = $this->responder->send($reply['channel'], $reply['ref'], $this->template('confirm_booking', $person, $link, ['time' => $label, 'details' => $details]), $person, $lead);
+
+        PipelineEvents::record('ai_confirm_asked', 'Asked '.PipelineEvents::name($person)." to confirm {$label}".($details !== '' ? " ({$details})" : '')." before booking ({$sent['status']})", [
+            'slot' => $slot, 'details' => $lines, 'send' => $sent,
+        ], $lead, $person);
+    }
+
+    /** The customer said yes to "please confirm": book $slot (if still free), confirmation on the same channel. */
+    private function confirmed(string $slot, array $reply, object $link, ?Lead $lead, Person $person, array $result): void
+    {
+        if (! self::aiMayAct($person)) {
+            $this->review('booking', 'The customer confirmed '.PipelineEvents::slotLabel($slot, $link->timezone).'. The AI guard is on, so nothing was booked: approve to book it.', $reply, $link, $lead, $person, $result, $slot);
+
+            return;
+        }
+
+        if (! $this->slotFree($link, $slot)) {
+            // Taken between "please confirm" and the yes: fresh times in a new link.
+            $this->sendFreshTimes($reply, $link, $lead, $person, $result);
 
             return;
         }
@@ -745,6 +806,54 @@ final class ReplyBookingEngine
         return array_map(fn ($label) => mb_strtolower($label), $needed);
     }
 
+    /** Every detail the booking will send (key => label), so a customer can correct any of them. */
+    private function allDetails(object $link, Person $person): array
+    {
+        try {
+            $questions = $this->questions($link);
+        } catch (Throwable) {
+            $questions = [];
+        }
+
+        if (! BookingLinkGuard::personEmails($person) || isset($this->answers($link)[self::EMAIL_KEY])) {
+            $questions[self::EMAIL_KEY] = 'email address';
+        }
+
+        return array_map(fn ($label) => mb_strtolower($label), $questions);
+    }
+
+    /** "Label: value" for each detail the booking will send (the customer's answers win over stored ones). */
+    private function confirmLines(object $link, Person $person): array
+    {
+        try {
+            $questions = $this->questions($link);
+        } catch (Throwable) {
+            $questions = [];
+        }
+
+        $answers = $this->answers($link);
+        $values = array_intersect_key($answers, $questions) + $this->storedAnswers($link, $person, []);
+        $lines = [];
+
+        foreach ($questions as $key => $label) {
+            if (($value = trim((string) ($values[$key] ?? ''))) !== '') {
+                $lines[] = $label.': '.(str_ends_with($key, '_phone') ? self::phoneText($value) : $value);
+            }
+        }
+
+        if (! empty($answers[self::EMAIL_KEY])) {
+            $lines[] = 'Email: '.$answers[self::EMAIL_KEY];
+        }
+
+        return $lines;
+    }
+
+    /** "+17135550122" -> "(713) 555-0122"; anything else as it is. */
+    public static function phoneText(string $phone): string
+    {
+        return preg_match('/^\+1(\d{3})(\d{3})(\d{4})$/', $phone, $m) ? "({$m[1]}) {$m[2]}-{$m[3]}" : $phone;
+    }
+
     /**
      * Answers taken from the contact itself for questions whose stored value
      * is usable now (e.g. staff fixed the address after the link was made).
@@ -823,16 +932,17 @@ final class ReplyBookingEngine
         $lead = ! empty($link->lead_id) ? Lead::query()->find($link->lead_id) : null;
         $category = $lead ? app(BookingEmail::class)->serviceCategory($lead) : null;
 
-        return trim(BookingEmail::fill(\Webkul\Admin\Support\Contact\ServiceTemplates::ai($name, $category), $vars + [
+        return trim((string) preg_replace('/ {2,}/', ' ', BookingEmail::fill(\Webkul\Admin\Support\Contact\ServiceTemplates::ai($name, $category), $vars + [
             'first_name' => $first !== '' ? ucfirst(mb_strtolower($first)) : 'there',
             'time' => '',
             'times' => '',
             'fields' => '',
+            'details' => '',
             'link' => (string) DB::table('txn_follow_ups')->where('booking_link_id', $link->id)->orderByDesc('id')->value('booking_url'),
             'company' => (string) config('lead_messages.company'),
             'rep_name' => (string) config('lead_messages.rep_name'),
             'rep_cell' => (string) config('lead_messages.rep_cell'),
-        ]));
+        ])));
     }
 
     /** ["Tue 9 AM", "Wed 1 PM"] -> "1) Tue 9 AM, 2) Wed 1 PM". */
@@ -854,6 +964,7 @@ final class ReplyBookingEngine
         return match ($result['intent']) {
             'error' => 'could not read it',
             'pick' => 'chose time '.$result['choice']." (confidence {$result['confidence']})",
+            'confirm' => "confirmed the booking (confidence {$result['confidence']})",
             default => "{$result['intent']} (confidence {$result['confidence']})",
         }.($result['fields'] ? '; gave '.implode(', ', array_keys($result['fields'])) : '');
     }

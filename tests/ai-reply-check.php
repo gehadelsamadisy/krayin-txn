@@ -4,7 +4,8 @@
  * AI replies check (Support\Ai: ReplyClassifier, ReplyBookingEngine,
  * ReplyResponder; Leads > AI reviews; the AI guard). The AI sends times (first
  * times, and a new link when a customer asks for times) and books the time a
- * customer picks (asking for missing details first); everything else goes to
+ * customer picks (missing details asked first, then "please confirm", booked on
+ * the yes); everything else goes to
  * AI reviews. AI guard on: only the test contacts get anything from the AI.
  *
  * Run inside the Krayin container, after the migrations:
@@ -177,6 +178,8 @@ try {
     $clean = ReplyClassifier::clean(['intent' => 'pick', 'choice' => 9, 'confidence' => 0.99, 'fields' => [['key' => 'hack', 'value' => 'x']]], [1 => 'a', 2 => 'b'], ['p' => 'phone']);
     $check('A time that was not offered is never chosen', $clean['choice'] === 0 && $clean['intent'] === 'other');
     $check('Only the requested details are kept', $clean['fields'] === []);
+    $check('"confirm" only counts while a confirmation is waiting', ReplyClassifier::clean(['intent' => 'confirm', 'choice' => 0, 'confidence' => 0.99, 'fields' => []], [1 => 'a'], [])['intent'] === 'other'
+        && ReplyClassifier::clean(['intent' => 'confirm', 'choice' => 0, 'confidence' => 0.99, 'fields' => []], [1 => 'a'], [], true)['intent'] === 'confirm');
     $check('Quoted history is cut from email replies', ReplyClassifier::emailText('<p>The 11am one</p><p>On Mon, Dec 1 TXN wrote:</p><blockquote>1) 9 AM 2) 11 AM</blockquote>') === 'The 11am one');
 
     // -----------------------------------------------------------------
@@ -213,8 +216,10 @@ try {
     $check('A reply after booking is ignored (link booked)', $reviews($lead)->count() === 1);
 
     // -----------------------------------------------------------------
-    $section = 'Guard off: the AI books a chosen time by itself';
+    $section = 'Guard off: details, then "please confirm", then booked on the yes';
     config(['txn.guard_ai_booking' => false]);
+    $confirm = fn (float $confidence = 0.95) => ['intent' => 'confirm', 'choice' => 0, 'confidence' => $confidence, 'fields' => []];
+    $phoneKey = fn ($person) => "txn_person_{$person->id}_phone";
     [$person, $lead, $linkId] = $customer(null);
     $ai = [$pick(1)];
     $before = count($made);
@@ -222,32 +227,83 @@ try {
     $reply($lead, $person, '9 am works');
     $asked = $mails()->slice($mailCount)->last();
     $check('Phone missing: the AI asks for it first, nothing booked yet', count($made) === $before && ! $link($linkId)->ai_booked_at
-        && $asked && str_contains((string) $asked->getTextBody(), 'Phone number') && $link($linkId)->ai_pending_slot === $times[0], $asked ? mb_substr((string) $asked->getTextBody(), 0, 200) : 'no mail');
+        && $asked && str_contains((string) $asked->getTextBody(), 'phone number') && $link($linkId)->ai_pending_slot === $times[0], $asked ? mb_substr((string) $asked->getTextBody(), 0, 200) : 'no mail');
     $check('... no admin review', $reviews($lead)->count() === 0);
 
-    $ai = [['intent' => 'details', 'choice' => 0, 'confidence' => 0.9, 'fields' => [['key' => "txn_person_{$person->id}_phone", 'value' => '(713) 555-0122']]]];
+    $ai = [['intent' => 'details', 'choice' => 0, 'confidence' => 0.9, 'fields' => [['key' => $phoneKey($person), 'value' => '(713) 555-0122']]]];
+    $mailCount = $mails()->count();
     $reply($lead, $person, 'my cell is 713 555 0122');
+    $ask = (string) $mails()->slice($mailCount)->last()?->getTextBody();
+    $check('Details sent: "please confirm" with the time and the phone, nothing booked', count($made) === $before && ! $link($linkId)->ai_booked_at
+        && str_contains($ask, 'Reply YES') && str_contains($ask, '(713) 555-0122') && $link($linkId)->ai_confirm_sent_at !== null, mb_substr($ask, 0, 300));
+    $check('... logged (asked to confirm)', DB::table('txn_events')->where('event', 'ai_confirm_asked')->where('lead_id', $lead->id)->exists());
+
+    // A correction instead of yes: "please confirm" again with the new phone.
+    $ai = [['intent' => 'details', 'choice' => 0, 'confidence' => 0.9, 'fields' => [['key' => $phoneKey($person), 'value' => '713 555 0199']]]];
+    $mailCount = $mails()->count();
+    $reply($lead, $person, 'sorry, the number is 713 555 0199');
+    $ask = (string) $mails()->slice($mailCount)->last()?->getTextBody();
+    $check('A correction: asked to confirm again with the new phone, still not booked', count($made) === $before && str_contains($ask, '(713) 555-0199') && str_contains($ask, 'Reply YES'), mb_substr($ask, 0, 300));
+
+    $ai = [$confirm()];
+    $reply($lead, $person, 'yes');
     $last = end($made);
-    $check('Details sent: the AI books the time chosen earlier, no person', count($made) === $before + 1 && $link($linkId)->ai_booked_at
+    $check('Yes: booked the time chosen earlier, no person', count($made) === $before + 1 && $link($linkId)->ai_booked_at
         && CarbonImmutable::parse($last['start'])->setTimezone($tz)->format('Y-m-d\TH:i') === $times[0] && $reviews($lead)->count() === 0);
-    $check('... with the phone on the booking', str_contains(preg_replace('/\D/', '', json_encode($last['request']['bookingFieldsResponses'] ?? [])), '7135550122'), json_encode($last['request']['bookingFieldsResponses'] ?? []));
+    $check('... with the corrected phone on the booking', str_contains(preg_replace('/\D/', '', json_encode($last['request']['bookingFieldsResponses'] ?? [])), '7135550199'), json_encode($last['request']['bookingFieldsResponses'] ?? []));
     $check('... confirmation sent in the same thread', str_contains((string) $mails()->last()?->getTextBody(), 'booked'));
 
-    // A customer who already has every detail: booked straight from the reply.
+    // Every detail known: "please confirm" straight away; the same time named again counts as yes.
     [$person, $lead, $linkId] = $customer('+17135550144');
     $ai = [$pick(3)];
     $before = count($made);
+    $mailCount = $mails()->count();
     $reply($lead, $person, 'The 1pm one please');
-    $check('Every detail known: booked at once from the reply', count($made) === $before + 1 && $link($linkId)->ai_booked_at && $reviews($lead)->count() === 0
+    $check('Every detail known: "please confirm" at once, not booked yet', count($made) === $before && str_contains((string) $mails()->slice($mailCount)->last()?->getTextBody(), 'Reply YES'));
+    $ai = [$pick(3)];
+    $reply($lead, $person, 'yes 1pm works');
+    $check('... the same time named again: booked', count($made) === $before + 1 && $link($linkId)->ai_booked_at
         && DB::table('txn_events')->where('event', 'ai_booked')->where('lead_id', $lead->id)->exists());
-    config(['txn.guard_ai_booking' => true]);
 
-    // -----------------------------------------------------------------
-    $section = 'Guard on, test contact: the AI books';
-    [$person, $lead, $linkId] = $customer('+17135550155');
+    // Another offered time while asked to confirm: "please confirm" for that one.
+    [$person, $lead, $linkId] = $customer('+17135550166');
+    $ai = [$pick(1)];
+    $reply($lead, $person, '9 please');
+    $ai = [$pick(2)];
+    $mailCount = $mails()->count();
+    $before = count($made);
+    $reply($lead, $person, 'actually make it 11');
+    $check('Another time instead of yes: asked to confirm the new time', count($made) === $before && $link($linkId)->ai_pending_slot === $times[1]
+        && str_contains((string) $mails()->slice($mailCount)->last()?->getTextBody(), 'Reply YES'));
+
+    // A plain no: a person.
+    $ai = [['intent' => 'other', 'choice' => 0, 'confidence' => 0.9, 'fields' => []]];
+    $reply($lead, $person, 'no');
+    $check('A plain no: Human Review Needed, not booked', count($made) === $before && ! $link($linkId)->ai_booked_at && $reviews($lead)->count() === 1);
+
+    // A "yes" with nothing to confirm is not a booking.
+    [$person, $lead, $linkId] = $customer('+17135550177');
+    $ai = [['intent' => 'confirm', 'choice' => 0, 'confidence' => 0.95, 'fields' => []]];
+    $before = count($made);
+    $reply($lead, $person, 'yes');
+    $check('"Yes" when nothing was asked: not booked, a person reads it', count($made) === $before && $reviews($lead)->count() === 1);
+
+    // Setting off: booked as soon as the time and details are known.
+    config(['automation.ai.confirm_before_booking' => false]);
+    [$person, $lead, $linkId] = $customer('+17135550188');
     $ai = [$pick(2)];
     $before = count($made);
     $reply($lead, $person, 'second one');
+    $check('"Ask to confirm" off: booked at once', count($made) === $before + 1 && $link($linkId)->ai_booked_at);
+    config(['automation.ai.confirm_before_booking' => true, 'txn.guard_ai_booking' => true]);
+
+    // -----------------------------------------------------------------
+    $section = 'Guard on, test contact: the AI books after the yes';
+    [$person, $lead, $linkId] = $customer('+17135550155');
+    $ai = [$pick(2), $confirm()];
+    $before = count($made);
+    $reply($lead, $person, 'second one');
+    $reply($lead, $person, 'yes');
     $check('A test contact is booked by the AI even with the guard on', count($made) === $before + 1 && $link($linkId)->ai_booked_at && $reviews($lead)->count() === 0);
 
     // -----------------------------------------------------------------

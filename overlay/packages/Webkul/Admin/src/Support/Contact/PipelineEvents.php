@@ -71,6 +71,7 @@ final class PipelineEvents
         'ai_booked' => ['Booked from a reply', 'ai'],
         'ai_new_times' => ['New times offered', 'ai'],
         'ai_details_asked' => ['Details asked', 'ai'],
+        'ai_confirm_asked' => ['Asked to confirm', 'ai'],
         'ai_review_created' => ['Sent to Human Review Needed', 'ai'],
         'ai_review_decided' => ['Human review handled', 'ai'],
         'bulk_send_started' => ['Bulk email started', 'bulk'],

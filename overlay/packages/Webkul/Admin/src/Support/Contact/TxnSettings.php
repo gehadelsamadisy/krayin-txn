@@ -240,6 +240,7 @@ final class TxnSettings
         'time' => 'The chosen time, e.g. "Tue Dec 2, 9:00 AM"',
         'times' => 'The new times, numbered: "1) Tue Dec 2, 9:00 AM, 2) ..."',
         'fields' => 'The missing details, e.g. "service address and phone number"',
+        'details' => 'The details the booking will use, e.g. "Street address: 12 Oak St; Phone number: (713) 555-0122."',
         'link' => 'The booking link (empty when unknown)',
         'company' => 'Company name',
         'rep_name' => 'Rep name',
@@ -442,11 +443,13 @@ final class TxnSettings
             'automation.ai.max_chars' => ['automation', 'int', 'Characters of a message the AI reads', ['min' => 50, 'max' => 2000]],
             'automation.ai.max_rounds' => ['automation', 'int', 'Sets of times offered in all (first link included)', ['min' => 1, 'max' => 10]],
             'automation.ai.max_detail_asks' => ['automation', 'int', 'Times Krayin asks for missing details', ['min' => 0, 'max' => 5]],
+            'automation.ai.confirm_before_booking' => ['automation', 'bool', 'Ask the customer to confirm the time and details before booking', []],
             'automation.ai.offer_times' => ['automation', 'bool', 'Offer times to a customer who writes before being offered any', []],
             'automation.ai.templates.first_times' => ['automation', 'template', 'Message: first times (customer wrote first)', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['times']]],
             'automation.ai.templates.confirmed' => ['automation', 'template', 'Message: booked', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['time']]],
             'automation.ai.templates.new_times' => ['automation', 'template', 'Message: new times', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['times']]],
             'automation.ai.templates.ask_details' => ['automation', 'template', 'Message: details needed', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['fields']]],
+            'automation.ai.templates.confirm_booking' => ['automation', 'template', 'Message: please confirm (before booking)', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::AI_PLACEHOLDERS, 'must_have' => ['time', 'details']]],
         ];
 
         foreach (self::EMAIL_PARTS as $group => [$title, $parts]) {

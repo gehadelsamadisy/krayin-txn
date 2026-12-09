@@ -368,7 +368,7 @@
 
                     <p class="tc-note">@include('admin::settings.txn.partials.icon', ['name' => 'info', 'size' => 15])
                         <span>
-                            The AI sends times to a customer who writes before being offered any, and to any reply asking for times (a new link with fresh times; the old link is shut off and the follow-ups start again). When a customer picks one of the times, the AI books it: it asks for any missing details first, then books in Cal.com and sends the confirmation. Everything else (questions, moves, cancellations, anything unclear) waits on Human Review Needed for a person.
+                            The AI sends times to a customer who writes before being offered any, and to any reply asking for times (a new link with fresh times; the old link is shut off and the follow-ups start again). When a customer picks one of the times, the AI books it: it asks for any missing details first, sends the time and details back for the customer to confirm, and books in Cal.com when they say yes. Everything else (questions, moves, cancellations, anything unclear) waits on Human Review Needed for a person.
                             The <strong>AI guard</strong> (Safety) is <strong>{{ $aiGuardOn ? 'on' : 'off' }}</strong>:
                             {{ $aiGuardOn ? 'the AI sends nothing except to the test contacts; every reply goes to Human Review Needed with what the AI would have sent.' : 'the AI sends times to customers as described.' }}
                             Replies are read only while the Yelp, Email replies or Incoming texts intake above is on. The answers go out through the same channel and its guard.
@@ -420,9 +420,11 @@
 
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.ai.offer_times', 'help' => 'A customer who writes on Yelp, by email or text before being offered times gets times and a booking link right away ("Message: first times" below). Not when they already have a booked visit: staff read that one in the inbox.'])
 
+                    @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.ai.confirm_before_booking', 'help' => 'When a customer picks a time, the AI first sends the time and the details it will book with ("Message: please confirm" below) and books only after the customer says yes. Off: booked as soon as the time and details are known.'])
+
                     <div class="tc-options">
                         <span class="tc-label">Messages to the customer <span class="tc-sublabel">(placeholders: {{ '{'.implode('} {', array_keys(\Webkul\Admin\Support\Contact\TxnSettings::AI_PLACEHOLDERS)).'}' }})</span></span>
-                        @foreach (['automation.ai.templates.first_times', 'automation.ai.templates.confirmed', 'automation.ai.templates.new_times', 'automation.ai.templates.ask_details'] as $key)
+                        @foreach (['automation.ai.templates.first_times', 'automation.ai.templates.confirmed', 'automation.ai.templates.new_times', 'automation.ai.templates.ask_details', 'automation.ai.templates.confirm_booking'] as $key)
                             <div class="tc-field">
                                 <label for="f-{{ $aiInput($key) }}" class="tc-label">{{ $fields[$key][2] }}</label>
                                 <input id="f-{{ $aiInput($key) }}" type="text" name="{{ $aiInput($key) }}" maxlength="640" value="{{ old($aiInput($key), $values[$key]) }}" class="tc-input" @disabled(! $canEdit)>
