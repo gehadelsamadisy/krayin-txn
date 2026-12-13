@@ -141,8 +141,11 @@ try {
     // =====================================================================
     // Helpers
     // =====================================================================
-    $fetch = function (string $sorts = '', int $page = 1, bool $oneStage = false) use ($call, $pipelineId, $stageId) {
+    $fetch = function (string $sorts = '', int $page = 1, bool $oneStage = false, $limit = null) use ($call, $pipelineId, $stageId) {
         $params = ['pipeline_id' => $pipelineId, 'stage_sorts' => $sorts, 'page' => $page];
+        if ($limit !== null) {
+            $params['limit'] = $limit;
+        }
         if ($oneStage) {
             $params['pipeline_stage_id'] = $stageId;
         }
@@ -200,6 +203,25 @@ try {
 
     $single = $fetch("{$stageId}:name:asc", 1, true);
     $check('Reloading one column (pipeline_stage_id) uses that column\'s sort', $single['ids'] === array_slice($expected('name', 'asc'), 0, 10));
+
+    // =====================================================================
+    // Page size ("Show all" on the board)
+    // =====================================================================
+    $section = 'Page size';
+
+    $whole = $fetch("{$stageId}:name:asc", 1, true, 50);
+    $check('Show all (limit 50): all 12 leads in one page, sorted', $whole['ids'] === $expected('name', 'asc') && ($whole['meta']['last_page'] ?? 0) === 1 && ($whole['meta']['per_page'] ?? 0) === 50);
+
+    $small = $fetch("{$stageId}:name:asc", 2, true, 5);
+    $check('limit 5, page 2: leads 6-10', $small['ids'] === array_slice($expected('name', 'asc'), 5, 5) && ($small['meta']['last_page'] ?? 0) === 3);
+
+    foreach (['0' => 'zero', '-3' => 'negative', 'abc' => 'not a number'] as $limit => $label) {
+        $got = $fetch('', 1, true, $limit);
+        $check("Bad limit ({$label}) -> 10 a page", $got['status'] === 200 && count($got['ids']) === 10 && ($got['meta']['per_page'] ?? 0) === 10);
+    }
+
+    $huge = $fetch('', 1, true, 5000);
+    $check('limit 5000 is capped at 1000 a page', $huge['status'] === 200 && ($huge['meta']['per_page'] ?? 0) === 1000 && count($huge['ids']) === 12);
 
     // =====================================================================
     // Default order and bad values

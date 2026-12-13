@@ -151,8 +151,10 @@
                         {!! view_render_event('admin.leads.index.kanban.content.stage.body.before') !!}
 
                         <!-- Draggable Stage Lead Cards -->
+                        <!-- TXN: 32px shorter than Krayin's calc(100vh - 317px), for the footer below. -->
                         <draggable
-                            class="flex h-[calc(100vh-317px)] flex-col gap-2 overflow-y-auto p-2"
+                            class="flex flex-col gap-2 overflow-y-auto p-2"
+                            style="height: calc(100vh - 349px);"
                             :class="{ 'justify-center': stage.leads.data.length === 0 }"
                             ghost-class="draggable-ghost"
                             handle=".lead-item"
@@ -289,6 +291,41 @@
                             </template>
                         </draggable>
 
+                        <!-- TXN: how many of the stage's leads are loaded, and a way to load the rest. -->
+                        <div
+                            class="flex items-center justify-between border-t border-gray-200 text-xs text-gray-600 dark:border-gray-800 dark:text-gray-300"
+                            style="height: 32px; padding: 0 10px;"
+                        >
+                            <span>
+                                <template v-if="stage.leads.data.length >= stage.leads.meta.total">
+                                    All @{{ stage.leads.meta.total }} shown
+                                </template>
+
+                                <template v-else>
+                                    @{{ stage.leads.data.length }} of @{{ stage.leads.meta.total }}
+                                </template>
+                            </span>
+
+                            <span v-if="loadingStages[stage.id]">Loading…</span>
+
+                            <span
+                                v-else-if="stage.leads.data.length < stage.leads.meta.total"
+                                class="flex items-center gap-2"
+                            >
+                                <button
+                                    type="button"
+                                    class="font-medium text-brandColor hover:underline"
+                                    @click="loadMore(stage)"
+                                >Load more</button>
+
+                                <button
+                                    type="button"
+                                    class="font-medium text-brandColor hover:underline"
+                                    @click="showAll(stage)"
+                                >Show all</button>
+                            </span>
+                        </div>
+
                         {!! view_render_event('admin.leads.index.kanban.content.stage.body.after') !!}
                     </div>
                 </div>
@@ -408,6 +445,9 @@
                     stages: @json($pipeline->stages->toArray()),
 
                     stageLeads: {},
+
+                    // TXN: { stageId: true } while that stage loads more leads (no double requests).
+                    loadingStages: {},
 
                     // TXN: per-stage sort, { stageId: 'created_at:desc' }; missing = Krayin's default order.
                     pipelineId: {{ (int) $pipeline->id }},
@@ -757,22 +797,93 @@
                  * @returns {void}
                  */
                 handleScroll(stage, event) {
-                    const bottom = event.target.scrollHeight - event.target.scrollTop === event.target.clientHeight;
+                    // TXN: Krayin required an exact pixel match, which never happens with browser zoom or
+                    // high-DPI screens (fractional scrollTop), so more leads never loaded. Near the bottom is enough.
+                    const target = event.target;
 
-                    if (! bottom) {
+                    if (target.scrollHeight - target.scrollTop - target.clientHeight > 60) {
                         return;
                     }
 
-                    if (this.stageLeads[stage.sort_order].leads.meta.current_page == this.stageLeads[stage.sort_order].leads.meta.last_page) {
+                    this.loadMore(stage);
+                },
+
+                /**
+                 * TXN: loads the stage's next page, the same size as the pages already loaded.
+                 */
+                loadMore(stage) {
+                    const meta = this.stageLeads[stage.sort_order]?.leads.meta;
+
+                    if (! meta || this.loadingStages[stage.id] || meta.current_page >= meta.last_page) {
                         return;
                     }
 
-                    this.append({
+                    this.loadingStages[stage.id] = true;
+
+                    this.get({
                         pipeline_stage_id: stage.id,
                         pipeline_id: stage.lead_pipeline_id,
-                        page: this.stageLeads[stage.sort_order].leads.meta.current_page + 1,
-                        limit: 10,
-                    });
+                        page: meta.current_page + 1,
+                        limit: meta.per_page,
+                    })
+                        .then(response => {
+                            if (! response) {
+                                return;
+                            }
+
+                            for (let [sortOrder, data] of Object.entries(response.data)) {
+                                const current = this.stageLeads[sortOrder];
+
+                                if (! current) {
+                                    this.stageLeads[sortOrder] = data;
+
+                                    continue;
+                                }
+
+                                // Skip cards already on the board (a lead dragged in meanwhile shifts the pages).
+                                const shown = new Set(current.leads.data.map(lead => lead.id));
+
+                                current.leads.data = current.leads.data.concat(data.leads.data.filter(lead => ! shown.has(lead.id)));
+
+                                current.leads.meta = data.leads.meta;
+                            }
+                        })
+                        .finally(() => {
+                            delete this.loadingStages[stage.id];
+                        });
+                },
+
+                /**
+                 * TXN: reloads one stage with all its leads in one page (the server allows up to 1000;
+                 * past that, scrolling and "Load more" fetch the next 1000).
+                 */
+                showAll(stage) {
+                    const meta = this.stageLeads[stage.sort_order]?.leads.meta;
+
+                    if (! meta || this.loadingStages[stage.id]) {
+                        return;
+                    }
+
+                    this.loadingStages[stage.id] = true;
+
+                    this.get({
+                        pipeline_stage_id: stage.id,
+                        pipeline_id: stage.lead_pipeline_id,
+                        page: 1,
+                        limit: Math.min(1000, Math.max(meta.total, 10)),
+                    })
+                        .then(response => {
+                            if (! response) {
+                                return;
+                            }
+
+                            for (let [sortOrder, data] of Object.entries(response.data)) {
+                                this.stageLeads[sortOrder] = data;
+                            }
+                        })
+                        .finally(() => {
+                            delete this.loadingStages[stage.id];
+                        });
                 },
 
                 //=======================================================================================

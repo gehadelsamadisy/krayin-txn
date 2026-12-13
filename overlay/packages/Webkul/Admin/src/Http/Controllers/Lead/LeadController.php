@@ -97,6 +97,11 @@ class LeadController extends Controller
 
         $stageSorts = $this->parseStageSorts((string) request()->query('stage_sorts', ''));
 
+        // TXN: page size from the board ("Show all" asks for the whole stage); Krayin always used 10.
+        // Missing, zero or junk means 10; at most 1000 a request.
+        $perPage = (int) request()->query('limit', 10);
+        $perPage = $perPage < 1 ? 10 : min(1000, $perPage);
+
         foreach ($stages as $stage) {
             /**
              * We have to create a new instance of the lead repository every time, which is
@@ -131,7 +136,7 @@ class LeadController extends Controller
                 'pipeline.stages',
                 'stage',
                 'attribute_values',
-            ])->paginate(10))->resolve();
+            ])->paginate($perPage))->resolve();
 
             // TXN: "Needs reply" on cards whose customer reply waits on Human Review Needed.
             $waiting = \Webkul\Admin\Support\Contact\HumanReview::leadsWithPendingReply(array_map(fn ($card) => (int) $card['id'], $cards));
