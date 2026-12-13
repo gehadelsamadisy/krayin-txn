@@ -28,12 +28,73 @@
         .tc .yc-reply-bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
         .tc .yc-reply-note { font-size: 12px; color: var(--tc-muted); }
         .tc .yc-reply-note.is-warn { color: var(--tc-warn); }
+        /* Drag bar under a resizable thread (lead card): drag to change the height, double-click to reset. */
+        .tc .yc-grip { display: flex; align-items: center; justify-content: center; height: 14px; margin-top: 2px; cursor: ns-resize; touch-action: none; user-select: none; border-radius: 6px; }
+        .tc .yc-grip::before { content: ''; width: 44px; height: 4px; border-radius: 2px; background: var(--tc-line); }
+        .tc .yc-grip:hover::before, .tc .yc-grip.is-dragging::before { background: var(--tc-muted); }
     </style>
+@endPushOnce
+
+@pushOnce('scripts')
+    <script>
+        // Resizable chat threads. Delegated from document, so it survives Vue re-rendering the page.
+        // The chosen height is remembered in this browser (one value for every lead).
+        (() => {
+            const KEY = 'txn.yelpChat.height', MIN = 160;
+            const saved = () => parseInt(localStorage.getItem(KEY) || '', 10) || null;
+            const apply = (thread, px) => {
+                thread.style.maxHeight = px ? 'none' : thread.dataset.ycDefault;
+                thread.style.height = px ? px + 'px' : '';
+            };
+            const restore = () => {
+                const px = saved();
+                document.querySelectorAll('.yc-thread[data-yc-resizable]').forEach((t) => {
+                    t.dataset.ycDefault ||= t.style.maxHeight;
+                    if (px) apply(t, px);
+                });
+            };
+
+            document.addEventListener('pointerdown', (e) => {
+                const grip = e.target.closest('.yc-grip');
+                const thread = grip && grip.previousElementSibling;
+                if (! thread || ! thread.matches('.yc-thread[data-yc-resizable]')) return;
+
+                e.preventDefault();
+                thread.dataset.ycDefault ||= thread.style.maxHeight;
+                const startY = e.clientY, startH = thread.getBoundingClientRect().height;
+                let px = startH;
+                grip.classList.add('is-dragging');
+                grip.setPointerCapture(e.pointerId);
+
+                const move = (ev) => { px = Math.max(MIN, Math.round(startH + ev.clientY - startY)); apply(thread, px); };
+                const up = () => {
+                    grip.classList.remove('is-dragging');
+                    grip.removeEventListener('pointermove', move);
+                    grip.removeEventListener('pointerup', up);
+                    grip.removeEventListener('pointercancel', up);
+                    localStorage.setItem(KEY, String(px));
+                };
+                grip.addEventListener('pointermove', move);
+                grip.addEventListener('pointerup', up);
+                grip.addEventListener('pointercancel', up);
+            });
+
+            document.addEventListener('dblclick', (e) => {
+                const grip = e.target.closest('.yc-grip');
+                const thread = grip && grip.previousElementSibling;
+                if (! thread || ! thread.matches('.yc-thread[data-yc-resizable]')) return;
+                localStorage.removeItem(KEY);
+                apply(thread, null);
+            });
+
+            if (document.readyState === 'complete') { setTimeout(restore, 0); } else { window.addEventListener('load', () => setTimeout(restore, 0)); }
+        })();
+    </script>
 @endPushOnce
 
 @php $tzLabel = \Webkul\Admin\Support\Contact\TxnSettings::timezoneLabel(); @endphp
 
-<div class="yc-thread{{ ! empty($fit) ? ' txn-fit-grow' : '' }}" style="max-height: {{ $height ?? '520px' }};">
+<div class="yc-thread{{ ! empty($fit) ? ' txn-fit-grow' : '' }}" style="max-height: {{ $height ?? '520px' }};"@if (empty($fit)) data-yc-resizable @endif>
     @forelse ($thread->reverse() as $m)
         @php
             $us = \Webkul\Admin\Support\Contact\YelpMessageStore::fromBusiness($m->user_type);
@@ -78,3 +139,6 @@
         <div class="yc-empty">No messages in this conversation yet.</div>
     @endforelse
 </div>
+@if (empty($fit))
+    <div class="yc-grip" title="Drag to resize · double-click to reset"></div>
+@endif

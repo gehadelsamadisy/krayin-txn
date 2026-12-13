@@ -38,15 +38,6 @@
                 </div>
 
                 <div class="mb-2">
-                    @if (($days = $lead->rotten_days) > 0)
-                        @php
-                            $lead->tags->prepend([
-                                'name' => '<span class="icon-rotten text-base"></span>' . trans('admin::app.leads.view.rotten-days', ['days' => $days]),
-                                'color' => '#FEE2E2'
-                            ]);
-                        @endphp
-                    @endif
-
                     {!! view_render_event('admin.leads.view.tags.before', ['lead' => $lead]) !!}
 
                     <!-- Tags -->

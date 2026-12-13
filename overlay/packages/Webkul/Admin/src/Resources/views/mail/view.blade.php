@@ -730,21 +730,6 @@
                                 </a>
 
                                 <div class="flex items-center justify-center gap-2">
-                                    <div
-                                        class="group relative"
-                                        v-if="email.lead.rotten_days > 0"
-                                    >
-                                        <span class="icon-rotten flex cursor-default items-center justify-center text-2xl text-rose-600"></span>
-
-                                        <div class="absolute bottom-0 right-0 mb-7 hidden w-max flex-col items-center group-hover:flex">
-                                            <span class="whitespace-no-wrap relative rounded-md bg-black px-4 py-2 text-xs leading-none text-white shadow-lg">
-                                                @{{ "@lang('admin::app.mail.view.rotten-days', ['days' => 'replaceDays'])".replace('replaceDays', email.lead.rotten_days) }}
-                                            </span>
-
-                                            <div class="absolute -bottom-0.5 right-1 h-3 w-3 rotate-45 bg-black"></div>
-                                        </div>
-                                    </div>
-
                                     <template v-if="! unlinking.lead">
                                         <button
                                             type="button"
