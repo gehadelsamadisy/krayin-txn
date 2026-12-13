@@ -6,6 +6,7 @@
        .txn-fit-grow   the part that takes the free height and scrolls (message list, conversation list).
        data-fit-bottom on a .txn-fit-grow: kept scrolled to the newest message (bottom).
        data-fit-mobile on .txn-fit: also on narrow screens (the worker's phone); otherwise only from 900px.
+       data-fit-key    on .txn-fit: localStorage key of a height the user dragged to; used instead of the fit.
      When the box starts too low on the page (notes above it), the page scrolls once so the chat fills the screen. --}}
 @pushOnce('styles')
     <style>
@@ -49,6 +50,11 @@
                             window.scrollTo({ top: Math.max(0, top - barHeight - GAP) });
                         }
                     }
+
+                    // data-fit-key: a height the user dragged to (yelp-chat-thread grip) wins over the screen fit.
+                    let chosen = null;
+                    try { chosen = box.dataset.fitKey ? parseInt(localStorage.getItem(box.dataset.fitKey) || '', 10) : null; } catch (e) {}
+                    if (chosen) height = chosen;
 
                     box.style.height = Math.max(MIN, Math.floor(height)) + 'px';
                     box.classList.add('is-fitted');

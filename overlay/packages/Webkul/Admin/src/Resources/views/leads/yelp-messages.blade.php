@@ -87,7 +87,7 @@
                 <span>{{ $error }}</span>
             </div>
         @else
-            <div class="tc yc-inbox txn-fit">
+            <div class="tc yc-inbox txn-fit" data-fit-key="txn.yelpInbox.height">
                 @if ($newChat)
                 {{-- New chat: pick a Yelp lead in Krayin (YelpMessagesController::yelpLeads) --}}
                 <section class="tc-card is-plain">

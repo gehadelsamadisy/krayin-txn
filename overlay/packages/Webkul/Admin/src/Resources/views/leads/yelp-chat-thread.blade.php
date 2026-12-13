@@ -32,47 +32,75 @@
         .tc .yc-grip { display: flex; align-items: center; justify-content: center; height: 14px; margin-top: 2px; cursor: ns-resize; touch-action: none; user-select: none; border-radius: 6px; }
         .tc .yc-grip::before { content: ''; width: 44px; height: 4px; border-radius: 2px; background: var(--tc-line); }
         .tc .yc-grip:hover::before, .tc .yc-grip.is-dragging::before { background: var(--tc-muted); }
+        /* Full chat pages: the grip resizes the fitted box, so hide it where there is nothing to resize. */
+        .txn-fit:not(.is-fitted) .yc-grip, .txn-fit:not([data-fit-key]) .yc-grip { display: none; }
     </style>
 @endPushOnce
 
 @pushOnce('scripts')
     <script>
-        // Resizable chat threads. Delegated from document, so it survives Vue re-rendering the page.
-        // The chosen height is remembered in this browser (one value for every lead).
+        // Resizable chat threads. Delegated from document, so it survives Vue re-rendering the page
+        // and the Yelp page's live updates swapping the thread. The height is remembered in this browser.
+        //  - Lead card (data-yc-resizable): the grip sets the thread's own height.
+        //  - Yelp messages page (thread fills a .txn-fit box with data-fit-key): the grip sets the
+        //    box's height, so the messages grow or shrink and the reply box keeps its size.
         (() => {
-            const KEY = 'txn.yelpChat.height', MIN = 160;
-            const saved = () => parseInt(localStorage.getItem(KEY) || '', 10) || null;
+            const KEY = 'txn.yelpChat.height', MIN = 160, BOX_MIN = 360;
+            const store = {
+                get: (key) => { try { return parseInt(localStorage.getItem(key) || '', 10) || null; } catch (e) { return null; } },
+                set: (key, px) => { try { localStorage.setItem(key, String(px)); } catch (e) {} },
+                clear: (key) => { try { localStorage.removeItem(key); } catch (e) {} },
+            };
             const apply = (thread, px) => {
                 thread.style.maxHeight = px ? 'none' : thread.dataset.ycDefault;
                 thread.style.height = px ? px + 'px' : '';
             };
             const restore = () => {
-                const px = saved();
+                const px = store.get(KEY);
                 document.querySelectorAll('.yc-thread[data-yc-resizable]').forEach((t) => {
                     t.dataset.ycDefault ||= t.style.maxHeight;
                     if (px) apply(t, px);
                 });
             };
 
+            // What a grip resizes: { el, key, min, set(px), reset() }, or null.
+            const targetOf = (grip) => {
+                const thread = grip && grip.previousElementSibling;
+                if (! thread || ! thread.matches('.yc-thread')) return null;
+
+                if (thread.matches('[data-yc-resizable]')) {
+                    thread.dataset.ycDefault ||= thread.style.maxHeight;
+                    return { el: thread, key: KEY, min: MIN, set: (px) => apply(thread, px), reset: () => apply(thread, null) };
+                }
+
+                const box = thread.closest('.txn-fit[data-fit-key]');
+                if (! box || ! box.classList.contains('is-fitted')) return null;
+
+                return {
+                    el: box, key: box.dataset.fitKey, min: BOX_MIN,
+                    set: (px) => { box.style.height = px + 'px'; },
+                    reset: () => { if (window.txnFitScreen) window.txnFitScreen(); },
+                };
+            };
+
             document.addEventListener('pointerdown', (e) => {
                 const grip = e.target.closest('.yc-grip');
-                const thread = grip && grip.previousElementSibling;
-                if (! thread || ! thread.matches('.yc-thread[data-yc-resizable]')) return;
+                const target = targetOf(grip);
+                if (! target) return;
 
                 e.preventDefault();
-                thread.dataset.ycDefault ||= thread.style.maxHeight;
-                const startY = e.clientY, startH = thread.getBoundingClientRect().height;
-                let px = startH;
+                const startY = e.clientY, startH = target.el.getBoundingClientRect().height;
+                let px = Math.round(startH);
                 grip.classList.add('is-dragging');
                 grip.setPointerCapture(e.pointerId);
 
-                const move = (ev) => { px = Math.max(MIN, Math.round(startH + ev.clientY - startY)); apply(thread, px); };
+                const move = (ev) => { px = Math.max(target.min, Math.round(startH + ev.clientY - startY)); target.set(px); };
                 const up = () => {
                     grip.classList.remove('is-dragging');
                     grip.removeEventListener('pointermove', move);
                     grip.removeEventListener('pointerup', up);
                     grip.removeEventListener('pointercancel', up);
-                    localStorage.setItem(KEY, String(px));
+                    store.set(target.key, px);
                 };
                 grip.addEventListener('pointermove', move);
                 grip.addEventListener('pointerup', up);
@@ -80,11 +108,10 @@
             });
 
             document.addEventListener('dblclick', (e) => {
-                const grip = e.target.closest('.yc-grip');
-                const thread = grip && grip.previousElementSibling;
-                if (! thread || ! thread.matches('.yc-thread[data-yc-resizable]')) return;
-                localStorage.removeItem(KEY);
-                apply(thread, null);
+                const target = targetOf(e.target.closest('.yc-grip'));
+                if (! target) return;
+                store.clear(target.key);
+                target.reset();
             });
 
             if (document.readyState === 'complete') { setTimeout(restore, 0); } else { window.addEventListener('load', () => setTimeout(restore, 0)); }
@@ -139,6 +166,4 @@
         <div class="yc-empty">No messages in this conversation yet.</div>
     @endforelse
 </div>
-@if (empty($fit))
-    <div class="yc-grip" title="Drag to resize · double-click to reset"></div>
-@endif
+<div class="yc-grip" title="Drag to resize · double-click to reset"></div>
