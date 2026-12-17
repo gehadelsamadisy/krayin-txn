@@ -303,9 +303,9 @@ class AppointmentController extends Controller
     }
 
     /** A file added on a visit (the worker's photos and files). Files added only on the lead page open from the lead. */
-    public function file(int $file)
+    public function file(int $fileId)
     {
-        $row = LeadFiles::find($file) ?? abort(404);
+        $row = LeadFiles::find($fileId) ?? abort(404);
         abort_unless($row->activity_id, 404);
 
         return LeadFiles::response($row);

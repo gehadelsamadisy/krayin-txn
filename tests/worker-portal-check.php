@@ -339,14 +339,18 @@ try {
         && $fileRows->pluck('mime')->contains('image/png') && $fileRows->pluck('mime')->contains('text/plain'), $fileRows->pluck('mime')->implode(','));
     $upload($visitA, [$png(), $png()]);
     $check('... more than the limit (3) -> refused', $filesOf($visitA)->count() === 2);
+    // On a failure: what came back instead of the file (Krayin error pages are HTTP 200).
+    $fileHeaders = fn ($response) => 'HTTP '.$response->getStatusCode().', '.$response->headers->get('Content-Type').', '.$response->headers->get('Content-Disposition')
+        .(preg_match('/<title>([^<]*)<\/title>/', (string) $response->getContent(), $m) ? ', page "'.trim($m[1]).'"' : '');
     $photoView = $call('GET', route('admin.my_work.files.show', $fileRows->first()->id, false));
     $check('Worker opens their photo -> the image, in the browser', $photoView->getStatusCode() === 200 && str_starts_with((string) $photoView->headers->get('Content-Type'), 'image/png')
-        && str_starts_with((string) $photoView->headers->get('Content-Disposition'), 'inline'), 'HTTP '.$photoView->getStatusCode());
+        && str_starts_with((string) $photoView->headers->get('Content-Disposition'), 'inline'), $fileHeaders($photoView));
     $textView = $call('GET', route('admin.my_work.files.show', $fileRows->last()->id, false));
     $check('... a text file -> a download, never shown as a page', $textView->getStatusCode() === 200 && str_starts_with((string) $textView->headers->get('Content-Disposition'), 'attachment')
-        && (string) $textView->headers->get('Content-Type') === 'application/octet-stream' && str_contains((string) $textView->headers->get('Content-Security-Policy'), 'sandbox'));
+        && (string) $textView->headers->get('Content-Type') === 'application/octet-stream' && str_contains((string) $textView->headers->get('Content-Security-Policy'), 'sandbox'), $fileHeaders($textView));
     $otherFile = DB::table('txn_lead_files')->insertGetId(['activity_id' => $visitB, 'worker_id' => $workerB->id, 'uploaded_by' => 'Bob', 'path' => 'txn/lead-files/x.png', 'mime' => 'image/png', 'size' => 1, 'created_at' => now(), 'updated_at' => now()]);
-    $check('... another worker\'s file -> 403', $isError($call('GET', route('admin.my_work.files.show', $otherFile, false)), 403));
+    $otherView = $call('GET', route('admin.my_work.files.show', $otherFile, false));
+    $check('... another worker\'s file -> 403', $isError($otherView, 403), $fileHeaders($otherView));
     $call('DELETE', route('admin.my_work.files.delete', $otherFile, false));
     $check('... and can\'t delete it', DB::table('txn_lead_files')->where('id', $otherFile)->exists());
     $visitPage = $body($call('GET', route('admin.my_work.visits.show', $visitA, false)));
@@ -375,7 +379,8 @@ try {
     $check('Appointment page shows the problem, the photos, a link to the worker\'s chat, Maps by coordinates (no chat on it)', $adminPage->getStatusCode() === 200 && str_contains($body($adminPage), "can't finish: Customer not home")
         && str_contains($body($adminPage), route('admin.appointments.files.show', $fileRows->first()->id, false)) && str_contains($body($adminPage), 'Open chat with Portal Check Alice')
         && str_contains($body($adminPage), 'geo:29.750000,-95.360000') && ! str_contains($body($adminPage), 'Running 10 minutes late.'), 'HTTP '.$adminPage->getStatusCode());
-    $check('Admin opens a worker photo', $call('GET', route('admin.appointments.files.show', $fileRows->first()->id, false))->getStatusCode() === 200);
+    $adminPhoto = $call('GET', route('admin.appointments.files.show', $fileRows->first()->id, false));
+    $check('Admin opens a worker photo -> the image', $adminPhoto->getStatusCode() === 200 && str_starts_with((string) $adminPhoto->headers->get('Content-Type'), 'image/png'), $fileHeaders($adminPhoto));
 
     // The lead page: Files card with the worker's photo; the office adds any file and deletes.
     $leadPage = $call('GET', route('admin.leads.view', $leadId, false));
@@ -386,7 +391,7 @@ try {
     $check('Office adds an HTML and a text file on the lead -> saved on the lead, by the admin', $officeFiles->count() === 2 && $officeFiles->every(fn ($row) => $row->worker_id === null && $row->uploaded_by === $admin->name), json_encode($officeFiles->pluck('original_name')));
     $htmlFile = $officeFiles->firstWhere('original_name', 'estimate.html');
     $htmlView = $call('GET', route('admin.leads.files.show', $htmlFile->id, false));
-    $check('... the HTML file is a download (never runs as a Krayin page)', str_starts_with((string) $htmlView->headers->get('Content-Disposition'), 'attachment') && (string) $htmlView->headers->get('Content-Type') === 'application/octet-stream');
+    $check('... the HTML file is a download (never runs as a Krayin page)', str_starts_with((string) $htmlView->headers->get('Content-Disposition'), 'attachment') && (string) $htmlView->headers->get('Content-Type') === 'application/octet-stream', $fileHeaders($htmlView));
     if (Schema::hasTable('txn_events')) {
         $check('... events "files_added" on the lead (worker\'s and office\'s)', DB::table('txn_events')->where('event', 'files_added')->where('lead_id', $leadId)->count() >= 2);
     }
@@ -394,7 +399,9 @@ try {
     $check('... more than the limit per lead (3, worker\'s included) -> refused', DB::table('txn_lead_files')->where('lead_id', $leadId)->count() === 3);
     $as($workerUser->fresh());
     $workerLeadPage = $body($call('GET', route('admin.my_work.visits.show', $visitL, false)));
-    $check('Worker sees the office\'s files on their visit of that lead, and can open them', str_contains($workerLeadPage, 'estimate.html') && $call('GET', route('admin.my_work.files.show', $htmlFile->id, false))->getStatusCode() === 200);
+    $workerHtml = $call('GET', route('admin.my_work.files.show', $htmlFile->id, false));
+    $check('Worker sees the office\'s files on their visit of that lead, and can open them', str_contains($workerLeadPage, 'estimate.html') && $workerHtml->getStatusCode() === 200
+        && str_starts_with((string) $workerHtml->headers->get('Content-Disposition'), 'attachment'), $fileHeaders($workerHtml));
     $call('DELETE', route('admin.my_work.files.delete', $htmlFile->id, false));
     $check('... but can\'t delete the office\'s file', DB::table('txn_lead_files')->where('id', $htmlFile->id)->exists());
     $as($admin);

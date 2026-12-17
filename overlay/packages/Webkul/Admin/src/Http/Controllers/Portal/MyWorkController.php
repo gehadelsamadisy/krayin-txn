@@ -254,20 +254,20 @@ class MyWorkController extends Controller
     }
 
     /** One file of the worker's own visit, or of that visit's lead. */
-    public function file(int $file)
+    public function file(int $fileId)
     {
         $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
-        $row = LeadFiles::find($file) ?? abort(404);
+        $row = LeadFiles::find($fileId) ?? abort(404);
         abort_unless(LeadFiles::workerCanSee($worker, $row), 403, 'This file is not on your schedule.');
 
         return LeadFiles::response($row);
     }
 
     /** Deletes a file the worker added themselves. */
-    public function deleteFile(Request $request, int $file): RedirectResponse
+    public function deleteFile(Request $request, int $fileId): RedirectResponse
     {
         $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
-        $row = LeadFiles::find($file) ?? abort(404);
+        $row = LeadFiles::find($fileId) ?? abort(404);
         abort_unless(LeadFiles::workerCanDelete($worker, $row), 403, 'You can only delete files you added.');
 
         LeadFiles::delete($row);

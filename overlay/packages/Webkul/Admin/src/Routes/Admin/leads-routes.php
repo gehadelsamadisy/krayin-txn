@@ -106,9 +106,10 @@ Route::controller(\Webkul\Admin\Http\Controllers\Lead\BulkEmailsController::clas
 Route::controller(\Webkul\Admin\Http\Controllers\Lead\LeadFilesController::class)->prefix('leads')->group(function () {
     Route::post('{id}/files', 'store')->whereNumber('id')->name('admin.leads.files.store');
 
-    Route::get('files/{file}', 'show')->whereNumber('file')->name('admin.leads.files.show');
+    // {fileId}, not {file}: Krayin binds {file} to its own activity files.
+    Route::get('files/{fileId}', 'show')->whereNumber('fileId')->name('admin.leads.files.show');
 
-    Route::delete('files/{file}', 'destroy')->whereNumber('file')->name('admin.leads.files.delete');
+    Route::delete('files/{fileId}', 'destroy')->whereNumber('fileId')->name('admin.leads.files.delete');
 });
 
 // Settings > TXN Settings > Stage rules: which stage each automatic move uses.

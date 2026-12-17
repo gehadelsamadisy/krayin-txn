@@ -138,7 +138,8 @@ Route::prefix('contacts')->group(function () {
         // Field visits: "Can't finish" reports (Support\Portal\VisitThread) and the visit's files (LeadFiles).
         Route::post('{id}/problem-handled', 'problemHandled')->whereNumber('id')->name('admin.appointments.problem.handled');
 
-        Route::get('files/{file}', 'file')->whereNumber('file')->name('admin.appointments.files.show');
+        // {fileId}, not {file}: Krayin binds {file} to its own activity files.
+        Route::get('files/{fileId}', 'file')->whereNumber('fileId')->name('admin.appointments.files.show');
 
         Route::post('{id}/reschedule', 'reschedule')->whereNumber('id')->name('admin.appointments.reschedule');
 

@@ -50,16 +50,16 @@ class LeadFilesController extends Controller
         return redirect()->to($back)->with('success', $count === 1 ? 'File added.' : "{$count} files added.");
     }
 
-    public function show(int $file)
+    public function show(int $fileId)
     {
-        $row = $this->file($file);
+        $row = $this->file($fileId);
 
         return LeadFiles::response($row);
     }
 
-    public function destroy(int $file): RedirectResponse
+    public function destroy(int $fileId): RedirectResponse
     {
-        $row = $this->file($file);
+        $row = $this->file($fileId);
         $leadId = $row->lead_id ?: LeadFiles::leadOf((int) $row->activity_id);
         $user = auth()->guard('user')->user();
 

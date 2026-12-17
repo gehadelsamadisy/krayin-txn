@@ -42,9 +42,10 @@ Route::controller(MyWorkController::class)->prefix('my-work')->group(function ()
     // Photos and any other files (Support\Portal\LeadFiles), shared with the visit's lead.
     Route::post('visits/{id}/files', 'files')->whereNumber('id')->name('admin.my_work.visits.files');
 
-    Route::get('files/{file}', 'file')->whereNumber('file')->name('admin.my_work.files.show');
+    // {fileId}, not {file}: Krayin binds {file} to its own activity files.
+    Route::get('files/{fileId}', 'file')->whereNumber('fileId')->name('admin.my_work.files.show');
 
-    Route::delete('files/{file}', 'deleteFile')->whereNumber('file')->name('admin.my_work.files.delete');
+    Route::delete('files/{fileId}', 'deleteFile')->whereNumber('fileId')->name('admin.my_work.files.delete');
 });
 
 Route::controller(WorkerLoginController::class)->prefix('contacts/workers/{worker}/login')->group(function () {
