@@ -1,5 +1,5 @@
 {{-- My work > one visit (MyWorkController::show): customer, Call / Maps, Mark done or Can't finish,
-     photos, notes, a link to the chat. Data: $card, $photos, $reasons, $maxPhotos, $maxMb. --}}
+     photos & files, notes, a link to the chat. Data: $worker, $card, $files, $reasons, $filesLeft, $maxMb. --}}
 @extends('admin::portal.layout')
 
 @section('title', 'Visit: '.($card['customer'] ?: $card['title']))
@@ -15,7 +15,6 @@
         $dayUrl = route('admin.my_work.index', $card['start'] ? ['date' => $card['start']->toDateString()] : []);
         $problem = $card['problem'];
         $showProblemForm = $errors->has('reason') || $errors->has('note');
-        $photosLeft = max(0, $maxPhotos - $photos->count());
     @endphp
 
     <a class="mw-back" href="{{ $dayUrl }}#visit-{{ $card['id'] }}">&lsaquo; {{ $card['start'] ? $card['start']->format('l M j') : 'My day' }}</a>
@@ -109,43 +108,82 @@
         </section>
     @endif
 
-    {{-- Photos --}}
-    <section class="mw-panel mw-section" id="photos">
-        <h2>Photos</h2>
+    {{-- Photos and files (Support\Portal\LeadFiles): this visit's, and the job's from the office --}}
+    <section class="mw-panel mw-section" id="files">
+        <h2>Photos &amp; files</h2>
 
-        @if ($photos->isNotEmpty())
+        @php
+            $pictures = $files->filter(fn ($file) => \Webkul\Admin\Support\Portal\LeadFiles::isImage($file));
+            $documents = $files->reject(fn ($file) => \Webkul\Admin\Support\Portal\LeadFiles::isImage($file));
+            $workerId = $worker->id;
+        @endphp
+
+        @if ($pictures->isNotEmpty())
             <div class="mw-photos">
-                @foreach ($photos as $photo)
-                    @php $url = route('admin.my_work.photos.show', $photo->id); @endphp
-                    @if (in_array($photo->mime, \Webkul\Admin\Support\Portal\VisitThread::INLINE_MIMES, true))
-                        <a href="{{ $url }}" target="_blank" rel="noopener"><img src="{{ $url }}" alt="Photo {{ $loop->iteration }} from the visit" loading="lazy"></a>
-                    @else
-                        <a href="{{ $url }}" class="is-file">{{ strtoupper(pathinfo($photo->path, PATHINFO_EXTENSION)) }} photo {{ $loop->iteration }}</a>
-                    @endif
+                @foreach ($pictures as $file)
+                    <a href="{{ route('admin.my_work.files.show', $file->id) }}" target="_blank" rel="noopener" title="{{ $file->uploaded_by }}, {{ $at($file->created_at) }}"><img src="{{ route('admin.my_work.files.show', $file->id) }}" alt="Photo {{ $loop->iteration }}{{ (int) $file->worker_id === $workerId ? '' : ', from '.$file->uploaded_by }}" loading="lazy"></a>
                 @endforeach
             </div>
-        @else
-            <p class="mw-sub" style="margin: 0;">No photos yet.</p>
         @endif
 
-        @error('photos') <p class="mw-error" role="alert">{{ $message }}</p> @enderror
-        @error('photos.*') <p class="mw-error" role="alert">{{ $message }}</p> @enderror
+        @if ($documents->isNotEmpty())
+            <ul class="mw-files">
+                @foreach ($documents as $file)
+                    <li>
+                        <a href="{{ route('admin.my_work.files.show', $file->id) }}" target="_blank" rel="noopener">
+                            <span class="mw-file-kind">{{ mb_substr(\Webkul\Admin\Support\Portal\LeadFiles::kind($file), 0, 4) }}</span>
+                            <span class="mw-file-name">{{ \Webkul\Admin\Support\Portal\LeadFiles::name($file) }}</span>
+                        </a>
+                        <small>{{ (int) $file->worker_id === $workerId ? 'You' : $file->uploaded_by }}, {{ $at($file->created_at) }} · {{ \Webkul\Admin\Support\Portal\LeadFiles::size($file) }}</small>
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+
+        @if ($files->isEmpty())
+            <p class="mw-sub" style="margin: 0;">No photos or files yet.</p>
+        @endif
+
+        @error('files') <p class="mw-error" role="alert">{{ $message }}</p> @enderror
+        @error('files.*') <p class="mw-error" role="alert">{{ $message }}</p> @enderror
 
         @if ($canUpdate && $status !== 'cancelled')
-            @if ($photosLeft > 0)
-                <form method="POST" action="{{ route('admin.my_work.visits.photos', $card['id']) }}" enctype="multipart/form-data" class="mw-upload">
+            @if ($filesLeft > 0)
+                <form method="POST" action="{{ route('admin.my_work.visits.files', $card['id']) }}" enctype="multipart/form-data" class="mw-upload" data-max-mb="{{ $maxMb }}" data-left="{{ $filesLeft }}">
                     @csrf
                     <label class="mw-btn is-primary">
-                        <input type="file" name="photos[]" accept="image/*" multiple onchange="if (this.files.length) { this.form.querySelector('[data-busy]').hidden = false; this.form.submit(); }">
-                        Add photos
+                        <input type="file" name="files[]" multiple
+                            onchange="const f = this.form, max = +f.dataset.maxMb * 1048576, big = [...this.files].filter(x => x.size > max); if (! this.files.length) return; if (this.files.length > +f.dataset.left) { alert('You can add ' + f.dataset.left + ' more.'); this.value = ''; return; } if (big.length) { alert(big.map(x => x.name).join(', ') + ': larger than ' + f.dataset.maxMb + ' MB.'); this.value = ''; return; } f.querySelector('[data-busy]').hidden = false; f.submit();">
+                        Add photos or files
                     </label>
                     <p class="mw-sub" data-busy hidden style="margin: 8px 0 0;">Uploading…</p>
                     <noscript><button type="submit" class="mw-btn" style="margin-top: 8px;">Upload</button></noscript>
                 </form>
-                <p class="mw-sub" style="margin: 0; font-size: 14px;">Up to {{ $photosLeft }} more, {{ $maxMb }} MB each. Only the office and you can see them.</p>
+                <p class="mw-sub" style="margin: 0; font-size: 14px;">Photos, PDFs, any file. Up to {{ $maxMb }} MB each. Only the office and the workers on this job can see them.</p>
             @else
-                <p class="mw-sub" style="margin: 0;">This visit has the most photos allowed ({{ $maxPhotos }}).</p>
+                <p class="mw-sub" style="margin: 0;">This job has the most files allowed. Ask the office to make room.</p>
             @endif
+        @endif
+
+        {{-- Delete what you added yourself (a wrong photo) --}}
+        @php $mine = $files->filter(fn ($file) => (int) $file->worker_id === $workerId); @endphp
+        @if ($canUpdate && $mine->isNotEmpty())
+            <details class="mw-mine">
+                <summary>Delete something you added</summary>
+                <ul>
+                    @foreach ($mine as $file)
+                        <li>
+                            <span>{{ \Webkul\Admin\Support\Portal\LeadFiles::name($file) }}</span>
+                            <form method="POST" action="{{ route('admin.my_work.files.delete', $file->id) }}" onsubmit="return confirm({{ json_encode('Delete '.\Webkul\Admin\Support\Portal\LeadFiles::name($file).'?') }})">
+                                @csrf
+                                @method('DELETE')
+                                <input type="hidden" name="visit" value="{{ $card['id'] }}">
+                                <button type="submit" class="mw-btn is-link">Delete</button>
+                            </form>
+                        </li>
+                    @endforeach
+                </ul>
+            </details>
         @endif
     </section>
 

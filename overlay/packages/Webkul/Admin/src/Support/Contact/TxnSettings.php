@@ -417,8 +417,9 @@ final class TxnSettings
             'automation.visits.in_app' => ['automation', 'bool', 'Notifications in Krayin (the bell)', []],
             'automation.visits.message_popups' => ['automation', 'bool', 'Keep the unread message counts up to date on every page', []],
             'automation.visits.popup_check_seconds' => ['automation', 'int', 'Check for new messages every (seconds)', ['min' => 5, 'max' => 300]],
-            'automation.visits.photo_max_mb' => ['automation', 'int', 'Largest photo (MB)', ['min' => 1, 'max' => 25]],
-            'automation.visits.photo_max_count' => ['automation', 'int', 'Photos per visit', ['min' => 1, 'max' => 100]],
+            // Files on a lead, any type (Support\Portal\LeadFiles). Keys kept from when these were visit photos.
+            'automation.visits.photo_max_mb' => ['automation', 'int', 'Largest file (MB)', ['min' => 1, 'max' => 100]],
+            'automation.visits.photo_max_count' => ['automation', 'int', 'Files per lead (photos included)', ['min' => 1, 'max' => 500]],
             'automation.visits.problem_reasons' => ['automation', 'longtext', '"Can\'t finish" reasons (one per line)', ['required' => true, 'max' => 1000]],
             'automation.yelp.enabled' => ['automation', 'bool', 'Yelp messages', []],
             'automation.yelp.token' => ['automation', 'secret', 'Yelp messages token (X-TXN-Token in the Zap)', ['min' => 16]],

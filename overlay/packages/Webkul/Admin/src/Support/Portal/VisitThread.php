@@ -2,13 +2,10 @@
 
 namespace Webkul\Admin\Support\Portal;
 
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Throwable;
 use Webkul\Admin\Models\Worker;
 use Webkul\Admin\Support\Contact\PipelineEvents;
@@ -22,26 +19,14 @@ use Webkul\Admin\Support\Contact\SmsSender;
  *             activity (additional.txn.problem) until the visit is marked done
  *             or an admin marks it handled; also posted in the worker's chat
  *             (WorkerChat, which emails the admins).
- *   photos    files on the local disk (txn/visit-photos/{activity}), served
- *             only through Krayin routes that check who is asking.
+ *   files     photos and any other file from the visit: Support\Portal\LeadFiles
+ *             (shared with the visit's lead).
  *
  * Switches and limits: config/automation.php "visits" (Settings > TXN
  * Settings > Automation > Field visits). Mail and SMS guards still apply.
  */
 final class VisitThread
 {
-    public const PHOTO_DIR = 'txn/visit-photos';
-
-    public const PHOTO_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
-
-    /** Browsers can show these inline; HEIC is offered as a download. */
-    public const INLINE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
-
-    public static function photos(int $activityId): Collection
-    {
-        return DB::table('txn_visit_photos')->where('activity_id', $activityId)->orderBy('id')->get();
-    }
-
     /** The "Can't finish" reasons from Settings, plus "Other". */
     public static function problemReasons(): array
     {
@@ -112,46 +97,6 @@ final class VisitThread
         self::saveAdditional($activity, $additional);
 
         return true;
-    }
-
-    /**
-     * Saves one uploaded photo for the visit. Validation (type, size, count)
-     * is done by the controller. Returns the new row id.
-     */
-    public static function storePhoto($activity, UploadedFile $file, ?Worker $worker, $user): int
-    {
-        $extension = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'jpg');
-        $path = $file->storeAs(self::PHOTO_DIR.'/'.$activity->id, Str::uuid()->toString().'.'.$extension, 'local');
-
-        return (int) DB::table('txn_visit_photos')->insertGetId([
-            'activity_id' => $activity->id,
-            'worker_id' => $worker?->id,
-            'user_id' => $user->id ?? null,
-            'uploaded_by' => mb_substr($worker?->name ?? (string) ($user->name ?? 'Office'), 0, 120),
-            'path' => $path,
-            'original_name' => mb_substr((string) $file->getClientOriginalName(), 0, 255),
-            'mime' => (string) ($file->getMimeType() ?: 'application/octet-stream'),
-            'size' => (int) $file->getSize(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-    }
-
-    /** The file response for a photo row (inline for JPG/PNG/WebP, download otherwise). */
-    public static function photoResponse(object $photo)
-    {
-        $disk = Storage::disk('local');
-
-        abort_unless($disk->exists($photo->path), 404, 'The photo file is missing.');
-
-        $name = $photo->original_name ?: basename($photo->path);
-        $inline = in_array($photo->mime, self::INLINE_MIMES, true);
-
-        return $disk->response($photo->path, $name, [
-            'Content-Type' => $photo->mime,
-            'Cache-Control' => 'private, max-age=86400',
-            'X-Content-Type-Options' => 'nosniff',
-        ], $inline ? 'inline' : 'attachment');
     }
 
     /** Active Krayin users whose role has every permission ("All"). */

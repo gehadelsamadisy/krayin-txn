@@ -491,9 +491,41 @@ Each worker can get a Krayin login that shows only their own work.
   so Krayin workflows never email participants. Logged in the event log
   (`visit_done`, `visit_reopened`, `visit_note`). Cancelled visits can't be
   changed. The Cal.com sync keeps `additional.txn` when it updates a booking.
-- Photos are not supported yet.
+- **Photos & files** on the visit page: any file type (photos, PDFs,
+  documents). See "Files on a lead" below.
 
 Check: `tests/worker-portal-check.php`. After deploying, run the migrations.
+
+## Files on a lead (office and workers)
+
+`Support\Portal\LeadFiles`, table `txn_lead_files` (migration
+`2026_12_17_000100_create_txn_lead_files`), files on the private local disk
+(`storage/app/txn/lead-files/…`; on the host `data/storage/app/…`).
+
+- **Lead page > Files** card (`leads/files-card.blade.php`,
+  `Lead\LeadFilesController`): every file of the lead, newest first: the
+  office's own and the workers' from any of the lead's visits (with a link to
+  the visit). **Add files** takes any type, several at once. Opening a file
+  needs `leads.view`; adding and deleting need `leads.edit`. Users limited to
+  their own leads (Krayin view permission) only reach those leads' files.
+- **My work > visit > Photos & files**: the worker adds photos or any file; a
+  file keeps its visit and the visit's lead. The worker sees the files of
+  their own visits and of those visits' leads (so the office's files for the
+  job too), and deletes only what they added.
+- **Appointment page > From the worker**: the photos and files added on that
+  visit, and a link to all files of the lead.
+- JPG, PNG, WebP, GIF and PDF open in the browser; every other type is
+  downloaded (`Content-Type: application/octet-stream`, `nosniff`, a sandbox
+  CSP), so an HTML or SVG file never runs as a Krayin page.
+- Limits (Settings > TXN Settings > Automation > Field visits): largest file
+  (default 25 MB) and files per lead (default 50; per visit when a visit has
+  no lead). The PHP upload limit also applies; the Docker image raises it to
+  100 MB a file (`docker/Dockerfile`).
+- Event log: `files_added`, `file_deleted`.
+- The visit photos saved before are copied to `txn_lead_files` with the same
+  ids; the old table `txn_visit_photos` is kept, unused.
+- Krayin's own **File** activity on a lead still works separately (it is a
+  timeline entry, not shown to workers).
 
 ## Worker appointments and demo data
 

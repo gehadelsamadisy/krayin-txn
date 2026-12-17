@@ -315,39 +315,91 @@ try {
     $dayAgain = $call('GET', route('admin.my_work.index', ['date' => $day], false));
     $check('... the day shows it as "Couldn\'t finish"', str_contains($body($dayAgain), 'is-problem') && str_contains($body($dayAgain), 'Couldn&#039;t finish'));
 
-    // Photos: a real 1x1 PNG, and a text file pretending to be a photo.
+    // Photos and files (LeadFiles): a real 1x1 PNG, a text file, an HTML file.
+    $check('txn_lead_files table exists (migration ran)', Schema::hasTable('txn_lead_files'));
     $pngPath = tempnam(sys_get_temp_dir(), 'png');
     file_put_contents($pngPath, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
     $txtPath = tempnam(sys_get_temp_dir(), 'txt');
-    file_put_contents($txtPath, 'not a photo');
-    $upload = function (int $id, array $files) use ($kernel) {
-        $request = Request::create(route('admin.my_work.visits.photos', $id, false), 'POST', [], [], ['photos' => $files]);
+    file_put_contents($txtPath, 'measurements: 12 x 30 ft');
+    $htmlPath = tempnam(sys_get_temp_dir(), 'htm');
+    file_put_contents($htmlPath, '<html><script>alert(1)</script></html>');
+    $sendFiles = function (string $url, array $files, array $params = []) use ($kernel) {
+        $request = Request::create($url, 'POST', $params, [], ['files' => $files]);
         app()->instance('request', $request);
 
         return $kernel->handle($request);
     };
+    $upload = fn (int $id, array $files) => $sendFiles(route('admin.my_work.visits.files', $id, false), $files);
     $png = fn () => new \Illuminate\Http\UploadedFile($pngPath, 'roof.png', 'image/png', null, true);
-    $upload($visitA, [new \Illuminate\Http\UploadedFile($txtPath, 'roof.jpg', 'text/plain', null, true)]);
-    $check('Upload a file that is not a photo -> refused', DB::table('txn_visit_photos')->where('activity_id', $visitA)->doesntExist());
+    $txt = fn () => new \Illuminate\Http\UploadedFile($txtPath, 'notes.txt', 'text/plain', null, true);
+    $filesOf = fn (int $activityId) => DB::table('txn_lead_files')->where('activity_id', $activityId)->orderBy('id')->get();
+    $upload($visitA, [$png(), $txt()]);
+    $fileRows = $filesOf($visitA);
+    $check('Worker uploads a photo and a text file (any type) -> saved on the private disk, with who added them', $fileRows->count() === 2 && $fileRows->every(fn ($row) => \Illuminate\Support\Facades\Storage::disk('local')->exists($row->path) && $row->uploaded_by === $workerA->name)
+        && $fileRows->pluck('mime')->contains('image/png') && $fileRows->pluck('mime')->contains('text/plain'), $fileRows->pluck('mime')->implode(','));
     $upload($visitA, [$png(), $png()]);
-    $photoRows = DB::table('txn_visit_photos')->where('activity_id', $visitA)->get();
-    $check('Upload two photos -> saved on the private disk, with who added them', $photoRows->count() === 2 && $photoRows->every(fn ($row) => \Illuminate\Support\Facades\Storage::disk('local')->exists($row->path) && $row->uploaded_by === $workerA->name && $row->mime === 'image/png'));
-    $upload($visitA, [$png(), $png()]);
-    $check('... more than the limit per visit (3) -> refused', DB::table('txn_visit_photos')->where('activity_id', $visitA)->count() === 2);
-    $photoView = $call('GET', route('admin.my_work.photos.show', $photoRows->first()->id, false));
-    $check('Worker opens their photo -> the image', $photoView->getStatusCode() === 200 && str_starts_with((string) $photoView->headers->get('Content-Type'), 'image/png'), 'HTTP '.$photoView->getStatusCode());
-    $otherPhoto = DB::table('txn_visit_photos')->insertGetId(['activity_id' => $visitB, 'uploaded_by' => 'Bob', 'path' => 'txn/visit-photos/x.png', 'mime' => 'image/png', 'size' => 1, 'created_at' => now(), 'updated_at' => now()]);
-    $check('... another worker\'s photo -> 403', $isError($call('GET', route('admin.my_work.photos.show', $otherPhoto, false)), 403));
+    $check('... more than the limit (3) -> refused', $filesOf($visitA)->count() === 2);
+    $photoView = $call('GET', route('admin.my_work.files.show', $fileRows->first()->id, false));
+    $check('Worker opens their photo -> the image, in the browser', $photoView->getStatusCode() === 200 && str_starts_with((string) $photoView->headers->get('Content-Type'), 'image/png')
+        && str_starts_with((string) $photoView->headers->get('Content-Disposition'), 'inline'), 'HTTP '.$photoView->getStatusCode());
+    $textView = $call('GET', route('admin.my_work.files.show', $fileRows->last()->id, false));
+    $check('... a text file -> a download, never shown as a page', $textView->getStatusCode() === 200 && str_starts_with((string) $textView->headers->get('Content-Disposition'), 'attachment')
+        && (string) $textView->headers->get('Content-Type') === 'application/octet-stream' && str_contains((string) $textView->headers->get('Content-Security-Policy'), 'sandbox'));
+    $otherFile = DB::table('txn_lead_files')->insertGetId(['activity_id' => $visitB, 'worker_id' => $workerB->id, 'uploaded_by' => 'Bob', 'path' => 'txn/lead-files/x.png', 'mime' => 'image/png', 'size' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    $check('... another worker\'s file -> 403', $isError($call('GET', route('admin.my_work.files.show', $otherFile, false)), 403));
+    $call('DELETE', route('admin.my_work.files.delete', $otherFile, false));
+    $check('... and can\'t delete it', DB::table('txn_lead_files')->where('id', $otherFile)->exists());
+    $visitPage = $body($call('GET', route('admin.my_work.visits.show', $visitA, false)));
+    $check('Visit page lists the photo and the file, with "Delete something you added"', str_contains($visitPage, route('admin.my_work.files.show', $fileRows->first()->id, false)) && str_contains($visitPage, 'notes.txt') && str_contains($visitPage, 'Delete something you added'));
+    $call('DELETE', route('admin.my_work.files.delete', $fileRows->last()->id, false), ['visit' => $visitA]);
+    $check('Worker deletes their own file -> row and file gone', DB::table('txn_lead_files')->where('id', $fileRows->last()->id)->doesntExist() && ! \Illuminate\Support\Facades\Storage::disk('local')->exists($fileRows->last()->path));
     $check('Worker can\'t open the admin appointment page', $isError($call('GET', route('admin.appointments.show', $visitA, false)), 403));
+
+    // A visit on a lead: the worker's files show on the lead page, the office's on the visit page.
+    $pipelineId = DB::table('lead_pipelines')->value('id');
+    $leadId = DB::table('leads')->insertGetId([
+        'title' => 'Files check - Portal Customer One', 'lead_value' => 0, 'status' => 1, 'user_id' => $adminId, 'person_id' => $personA->id,
+        'lead_pipeline_id' => $pipelineId, 'lead_pipeline_stage_id' => DB::table('lead_pipeline_stages')->where('lead_pipeline_id', $pipelineId)->value('id'),
+        'lead_source_id' => DB::table('lead_sources')->value('id'), 'lead_type_id' => DB::table('lead_types')->value('id'), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $visitL = $visit($workerA, $personA, "{$day} 15:00:00", "{$day} 16:00:00");
+    DB::table('lead_activities')->insert(['lead_id' => $leadId, 'activity_id' => $visitL]);
+    $upload($visitL, [$png()]);
+    $leadFile = $filesOf($visitL)->first();
+    $check('Worker uploads on a visit of a lead -> the file keeps the visit and the lead', $leadFile && (int) $leadFile->lead_id === $leadId);
 
     // Admin side.
     $as($admin);
     $before = $twilioTo()->count();
     $adminPage = $call('GET', route('admin.appointments.show', $visitA, false));
     $check('Appointment page shows the problem, the photos, a link to the worker\'s chat, Maps by coordinates (no chat on it)', $adminPage->getStatusCode() === 200 && str_contains($body($adminPage), "can't finish: Customer not home")
-        && str_contains($body($adminPage), route('admin.appointments.photos.show', $photoRows->first()->id, false)) && str_contains($body($adminPage), 'Open chat with Portal Check Alice')
+        && str_contains($body($adminPage), route('admin.appointments.files.show', $fileRows->first()->id, false)) && str_contains($body($adminPage), 'Open chat with Portal Check Alice')
         && str_contains($body($adminPage), 'geo:29.750000,-95.360000') && ! str_contains($body($adminPage), 'Running 10 minutes late.'), 'HTTP '.$adminPage->getStatusCode());
-    $check('Admin opens a worker photo', $call('GET', route('admin.appointments.photos.show', $photoRows->first()->id, false))->getStatusCode() === 200);
+    $check('Admin opens a worker photo', $call('GET', route('admin.appointments.files.show', $fileRows->first()->id, false))->getStatusCode() === 200);
+
+    // The lead page: Files card with the worker's photo; the office adds any file and deletes.
+    $leadPage = $call('GET', route('admin.leads.view', $leadId, false));
+    $check('Lead page: "Files" card with the worker\'s photo from the visit and an "Add files" button', $leadPage->getStatusCode() === 200 && str_contains($body($leadPage), 'id="files"')
+        && str_contains($body($leadPage), route('admin.leads.files.show', $leadFile->id, false)) && str_contains($body($leadPage), 'Add files'), 'HTTP '.$leadPage->getStatusCode());
+    $sendFiles(route('admin.leads.files.store', $leadId, false), [new \Illuminate\Http\UploadedFile($htmlPath, 'estimate.html', 'text/html', null, true), $txt()]);
+    $officeFiles = DB::table('txn_lead_files')->where('lead_id', $leadId)->whereNull('activity_id')->get();
+    $check('Office adds an HTML and a text file on the lead -> saved on the lead, by the admin', $officeFiles->count() === 2 && $officeFiles->every(fn ($row) => $row->worker_id === null && $row->uploaded_by === $admin->name), json_encode($officeFiles->pluck('original_name')));
+    $htmlFile = $officeFiles->firstWhere('original_name', 'estimate.html');
+    $htmlView = $call('GET', route('admin.leads.files.show', $htmlFile->id, false));
+    $check('... the HTML file is a download (never runs as a Krayin page)', str_starts_with((string) $htmlView->headers->get('Content-Disposition'), 'attachment') && (string) $htmlView->headers->get('Content-Type') === 'application/octet-stream');
+    if (Schema::hasTable('txn_events')) {
+        $check('... events "files_added" on the lead (worker\'s and office\'s)', DB::table('txn_events')->where('event', 'files_added')->where('lead_id', $leadId)->count() >= 2);
+    }
+    $sendFiles(route('admin.leads.files.store', $leadId, false), [$png(), $png()]);
+    $check('... more than the limit per lead (3, worker\'s included) -> refused', DB::table('txn_lead_files')->where('lead_id', $leadId)->count() === 3);
+    $as($workerUser->fresh());
+    $workerLeadPage = $body($call('GET', route('admin.my_work.visits.show', $visitL, false)));
+    $check('Worker sees the office\'s files on their visit of that lead, and can open them', str_contains($workerLeadPage, 'estimate.html') && $call('GET', route('admin.my_work.files.show', $htmlFile->id, false))->getStatusCode() === 200);
+    $call('DELETE', route('admin.my_work.files.delete', $htmlFile->id, false));
+    $check('... but can\'t delete the office\'s file', DB::table('txn_lead_files')->where('id', $htmlFile->id)->exists());
+    $as($admin);
+    $call('DELETE', route('admin.leads.files.delete', $htmlFile->id, false));
+    $check('Office deletes a file on the lead -> gone', DB::table('txn_lead_files')->where('id', $htmlFile->id)->doesntExist() && ! \Illuminate\Support\Facades\Storage::disk('local')->exists($htmlFile->path));
     $unread = json_decode($body($call('GET', route('admin.txn.unread', [], false))), true) ?: [];
     $check('Sidebar count: unread worker messages counted, with who wrote (before the admin opens the chat)', (data_get($unread, 'sections.workers_chat.count') ?? 0) >= 1 && data_get($unread, 'sections.workers_chat.latest.who') === 'Portal Check Alice'
         && array_key_exists('yelp', $unread['sections'] ?? []) && array_key_exists('sms', $unread['sections'] ?? []) && array_key_exists('mail', $unread['sections'] ?? []), json_encode($unread));

@@ -135,10 +135,10 @@ Route::prefix('contacts')->group(function () {
 
         Route::get('{id}', 'show')->whereNumber('id')->name('admin.appointments.show');
 
-        // Field visits: "Can't finish" reports and photos (Support\Portal\VisitThread).
+        // Field visits: "Can't finish" reports (Support\Portal\VisitThread) and the visit's files (LeadFiles).
         Route::post('{id}/problem-handled', 'problemHandled')->whereNumber('id')->name('admin.appointments.problem.handled');
 
-        Route::get('photos/{photo}', 'photo')->whereNumber('photo')->name('admin.appointments.photos.show');
+        Route::get('files/{file}', 'file')->whereNumber('file')->name('admin.appointments.files.show');
 
         Route::post('{id}/reschedule', 'reschedule')->whereNumber('id')->name('admin.appointments.reschedule');
 

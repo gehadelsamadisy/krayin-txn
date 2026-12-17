@@ -152,6 +152,16 @@
     .mw-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .mw-photos .is-file { display: grid; place-items: center; padding: 6px; font-size: 13px; color: var(--muted); text-align: center; text-decoration: none; }
     .mw-upload input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .mw-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .mw-files li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+    .mw-files a { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
+    .mw-files small { color: var(--muted); font-size: 13px; padding-left: 52px; }
+    .mw-file-kind { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 11px; font-weight: 700; color: var(--muted); }
+    .mw-file-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; }
+    .mw-mine summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+    .mw-mine ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    .mw-mine li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+    .mw-mine li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
     /* Chat with the office */
     .mw-chat { display: flex; flex-direction: column; gap: 10px; }

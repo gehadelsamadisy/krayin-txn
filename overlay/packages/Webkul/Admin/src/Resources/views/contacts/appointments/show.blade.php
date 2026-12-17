@@ -66,10 +66,15 @@
                 </div>
             </section>
 
-            {{-- The worker: "Can't finish" report and photos (Support\Portal\VisitThread); the chat is per worker (Workers chat). --}}
-            @if ($problem || $photos->isNotEmpty() || $assigned->isNotEmpty())
+            {{-- The worker: "Can't finish" report (VisitThread) and the visit's photos and files (LeadFiles); the chat is per worker (Workers chat). --}}
+            @if ($problem || $files->isNotEmpty() || $assigned->isNotEmpty())
                 <section class="tc-card {{ $problem ? 'tc-guard-on' : 'is-plain' }}" id="worker">
-                    @include('admin::settings.txn.partials.card-head', ['icon' => 'wrench', 'title' => 'From the worker', 'text' => '"Can\'t finish" reports and photos from the worker\'s My work page.'])
+                    @include('admin::settings.txn.partials.card-head', [
+                        'icon' => 'wrench',
+                        'title' => 'From the worker',
+                        'text' => '"Can\'t finish" reports, photos and files from the worker\'s My work page.',
+                        'aside' => $lead && bouncer()->hasPermission('leads.view') ? '<a href="'.e(route('admin.leads.view', $lead->id)).'#files" class="tc-btn">All files of the lead</a>' : '',
+                    ])
                     <div class="tc-body ap-chat" v-pre>
                         @if ($problem)
                             <div class="ap-problem" role="status">
@@ -86,19 +91,22 @@
                             </div>
                         @endif
 
-                        @if ($photos->isNotEmpty())
+                        @if ($files->isNotEmpty())
                             <div class="ap-photos">
-                                @foreach ($photos as $photo)
-                                    @php $url = route('admin.appointments.photos.show', $photo->id); @endphp
-                                    @if (in_array($photo->mime, \Webkul\Admin\Support\Portal\VisitThread::INLINE_MIMES, true))
-                                        <a href="{{ $url }}" target="_blank" rel="noopener" title="{{ $photo->uploaded_by }}, {{ \Carbon\Carbon::parse($photo->created_at)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A') }}"><img src="{{ $url }}" alt="Photo {{ $loop->iteration }} from the visit" loading="lazy"></a>
+                                @foreach ($files as $file)
+                                    @php
+                                        $url = route('admin.appointments.files.show', $file->id);
+                                        $fileTitle = \Webkul\Admin\Support\Portal\LeadFiles::name($file).', '.$file->uploaded_by.', '.\Carbon\Carbon::parse($file->created_at)->setTimezone(config('slot_finder.timezone'))->format('M j, g:i A');
+                                    @endphp
+                                    @if (\Webkul\Admin\Support\Portal\LeadFiles::isImage($file))
+                                        <a href="{{ $url }}" target="_blank" rel="noopener" title="{{ $fileTitle }}"><img src="{{ $url }}" alt="Photo {{ $loop->iteration }} from the visit" loading="lazy"></a>
                                     @else
-                                        <a href="{{ $url }}" class="is-file">{{ strtoupper(pathinfo($photo->path, PATHINFO_EXTENSION)) }} photo {{ $loop->iteration }}</a>
+                                        <a href="{{ $url }}" target="_blank" rel="noopener" class="is-file" title="{{ $fileTitle }}"><strong>{{ \Webkul\Admin\Support\Portal\LeadFiles::kind($file) }}</strong>{{ \Illuminate\Support\Str::limit(\Webkul\Admin\Support\Portal\LeadFiles::name($file), 28) }}</a>
                                     @endif
                                 @endforeach
                             </div>
                         @elseif (! $problem)
-                            <p class="ap-muted">No photos or problems reported yet.</p>
+                            <p class="ap-muted">No photos, files or problems reported yet.</p>
                         @endif
 
                         @if (bouncer()->hasPermission('workers_chat'))
@@ -270,7 +278,8 @@
             .tc .ap-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
             .tc .ap-photos a { display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--tc-line); background: var(--tc-band); }
             .tc .ap-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
-            .tc .ap-photos .is-file { display: grid; place-items: center; font-size: 12px; color: var(--tc-muted); text-align: center; padding: 6px; }
+            .tc .ap-photos .is-file { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: var(--tc-muted); text-align: center; padding: 6px; text-decoration: none; word-break: break-word; }
+            .tc .ap-photos .is-file strong { font-size: 13px; color: var(--tc-ink); }
             .tc .ap-msg { max-width: 80%; padding: 9px 12px; border-radius: 12px; background: var(--tc-brand-soft); align-self: flex-end; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; }
             .tc .ap-msg small { display: block; color: var(--tc-muted); font-size: 11.5px; margin-bottom: 2px; }
             .tc .ap-msg.is-worker { background: var(--tc-band); align-self: flex-start; }

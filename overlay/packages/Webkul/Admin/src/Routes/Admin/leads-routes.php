@@ -101,6 +101,16 @@ Route::controller(\Webkul\Admin\Http\Controllers\Lead\BulkEmailsController::clas
     Route::post('unsubscribed/remove', 'unblock')->name('admin.leads.bulk_emails.unblock');
 });
 
+// The "Files" card on a lead: any file type, from the office and from the workers' visits
+// (Support\Portal\LeadFiles). Open: leads.view; add / delete: leads.edit (acl.php).
+Route::controller(\Webkul\Admin\Http\Controllers\Lead\LeadFilesController::class)->prefix('leads')->group(function () {
+    Route::post('{id}/files', 'store')->whereNumber('id')->name('admin.leads.files.store');
+
+    Route::get('files/{file}', 'show')->whereNumber('file')->name('admin.leads.files.show');
+
+    Route::delete('files/{file}', 'destroy')->whereNumber('file')->name('admin.leads.files.delete');
+});
+
 // Settings > TXN Settings > Stage rules: which stage each automatic move uses.
 Route::controller(TxnStageRulesController::class)->prefix('settings/txn/stage-rules')->group(function () {
     Route::get('', 'index')->name('admin.settings.txn.stage_rules');

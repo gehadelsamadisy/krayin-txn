@@ -233,7 +233,7 @@
                 @include('admin::settings.txn.partials.card-head', [
                     'icon' => 'wrench',
                     'title' => 'Field visits',
-                    'text' => 'What workers and admins are told about visits, the visit chat and photos on My work. Own switches: not affected by the master switch. The Safety guards still apply.',
+                    'text' => 'What workers and admins are told about visits, the visit chat, and the files on a lead (any type, from the lead page and the workers\' visit pages). Own switches: not affected by the master switch. The Safety guards still apply. The server accepts files up to '.\Webkul\Admin\Support\Portal\LeadFiles::serverMaxMb().' MB; a larger setting is capped there.',
                 ])
                 <div class="tc-body">
                     @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.visits.worker_sms', 'help' => 'A short text with the time, customer, address and a link to the visit in My work. The worker always gets the email too.'])

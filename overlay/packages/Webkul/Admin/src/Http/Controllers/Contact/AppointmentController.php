@@ -18,6 +18,7 @@ use Webkul\Admin\Support\Contact\AppointmentService;
 use Webkul\Admin\Support\Contact\BookingEmail;
 use Webkul\Admin\Support\Contact\BookingLinkGuard;
 use Webkul\Admin\Support\Contact\SlotSuggestionService;
+use Webkul\Admin\Support\Portal\LeadFiles;
 use Webkul\Admin\Support\Portal\VisitThread;
 use Webkul\Admin\Support\Portal\WorkerPortal;
 use Webkul\Contact\Models\Person;
@@ -210,7 +211,7 @@ class AppointmentController extends Controller
         $cancelled = $activity->is_done && str_starts_with((string) $activity->title, 'Cancelled');
 
         return view('admin::contacts.appointments.show', [
-            'photos' => VisitThread::photos($activity->id),
+            'files' => LeadFiles::ofVisit($activity->id),
             'problem' => VisitThread::problem($activity),
             'activity' => $activity,
             'person' => $person,
@@ -301,11 +302,13 @@ class AppointmentController extends Controller
         return redirect()->to(route('admin.appointments.show', $id).'#worker')->with('success', 'Problem marked handled.');
     }
 
-    public function photo(int $photo)
+    /** A file added on a visit (the worker's photos and files). Files added only on the lead page open from the lead. */
+    public function file(int $file)
     {
-        $row = DB::table('txn_visit_photos')->find($photo) ?? abort(404);
+        $row = LeadFiles::find($file) ?? abort(404);
+        abort_unless($row->activity_id, 404);
 
-        return VisitThread::photoResponse($row);
+        return LeadFiles::response($row);
     }
 
     // =========================================================================

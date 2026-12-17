@@ -306,8 +306,12 @@ Switch on Automation: master switch + Email engine.
 - [ ] **Mark done**, **Undo**, **Add note**.
 - [ ] **Can't finish** ("Other" needs a note) → posted in the worker's chat;
       staff see it on the appointment and in Workers chat.
-- [ ] **Photos**: upload 2 (a non-photo is refused; max 3); staff can open
-      them; another worker can't.
+- [ ] **Photos & files**: upload a phone photo (3+ MB) and a PDF from the
+      visit page; both show on the **lead page > Files** card and on the
+      appointment page; another worker can't open them. Delete one you added.
+- [ ] **Lead page > Files**: the office adds a Word file and a PDF; the worker
+      on that lead's visit sees and opens them but can't delete them; the
+      office deletes one.
 - [ ] **Chat**: worker writes → admin sees a red count in the sidebar; admin
       answers → worker gets a text with the link and a count on Chat.
 - [ ] **Bell**: worker is told about a new / moved / cancelled visit; opening

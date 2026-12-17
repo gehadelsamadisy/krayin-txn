@@ -25,6 +25,20 @@ RUN chmod 0755 /usr/local/bin/txn-entrypoint.sh \
  && rm -f .env public/zz-ask.html bootstrap/cache/config.php bootstrap/cache/routes-v7.php \
  && find app config packages routes resources public -type f -name '*.bak*' -delete
 
+# Files on a lead (any type, Support\Portal\LeadFiles): PHP's stock limits are
+# 2 MB a file / 8 MB a form, too small for phone photos and PDFs. The app caps
+# each file with its own setting (Settings > TXN Settings > Automation).
+# nginx gets a body limit only if the stock config doesn't set one already
+# (a second client_max_body_size at the same level would stop nginx).
+RUN for d in /usr/local/etc/php/conf.d /etc/php/*/fpm/conf.d /etc/php/*/cli/conf.d /etc/php/*/apache2/conf.d; do \
+      if [ -d "$d" ]; then printf 'upload_max_filesize = 100M\npost_max_size = 512M\nmax_file_uploads = 50\n' > "$d/zz-txn-uploads.ini"; fi; \
+    done \
+ && if [ -d /etc/nginx/conf.d ] && ! grep -rqs client_max_body_size /etc/nginx; then \
+      echo 'client_max_body_size 512m;' > /etc/nginx/conf.d/zz-txn-uploads.conf; \
+    fi \
+ && (php -r 'echo "PHP uploads: ", ini_get("upload_max_filesize"), " a file, ", ini_get("post_max_size"), " a form\n";' || true) \
+ && (grep -rhs client_max_body_size /etc/nginx || echo 'nginx: no client_max_body_size (1m default)')
+
 # nginx in the stock image answers /health with "OK".
 # start-period covers the entrypoint's wait for MySQL (up to 90 s).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=180s --retries=3 \

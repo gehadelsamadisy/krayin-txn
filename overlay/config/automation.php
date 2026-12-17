@@ -92,9 +92,11 @@ return [
         // emails still go out as set above (Support\Portal\Notifications).
         'in_app' => true,
 
-        // Photos from the visit page: per photo (MB) and per visit.
-        'photo_max_mb' => 10,
-        'photo_max_count' => 20,
+        // Files on a lead, any type (Support\Portal\LeadFiles): per file (MB),
+        // and per lead (office and workers together; per visit when a visit
+        // has no lead). The server's PHP upload limit also applies.
+        'photo_max_mb' => 25,
+        'photo_max_count' => 50,
 
         // "Can't finish" reasons, one per line ("Other" is always added).
         'problem_reasons' => "Customer not home\nNo access to the property\nWrong service or job is bigger than booked\nSafety issue (weather, roof, dog)\nCustomer cancelled on site",

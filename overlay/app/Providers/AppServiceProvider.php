@@ -180,6 +180,8 @@ class AppServiceProvider extends ServiceProvider
         // Appointments of this lead / contact, with Book (AppointmentController).
         Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.appointments-card'));
         Event::listen('admin.contact.persons.view.right.after', fn ($view) => $view->addTemplate('admin::leads.appointments-card'));
+        // Files of this lead, any type, from the office and the workers' visits (Support\Portal\LeadFiles).
+        Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.files-card'));
 
         Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.ai-review-card'));
         Event::listen('admin.leads.view.activities.after', fn ($view) => $view->addTemplate('admin::leads.yelp-chat-card'));

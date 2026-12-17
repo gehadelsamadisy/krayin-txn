@@ -19,12 +19,14 @@ return [
     ], [
         'key' => 'leads.view',
         'name' => 'admin::app.acl.view',
-        'route' => 'admin.leads.view',
+        // TXN: the lead's Files card opens files with this too (Lead\LeadFilesController).
+        'route' => ['admin.leads.view', 'admin.leads.files.show'],
         'sort' => 2,
     ], [
         'key' => 'leads.edit',
         'name' => 'admin::app.acl.edit',
-        'route' => ['admin.leads.edit', 'admin.leads.update', 'admin.leads.mass_update', 'admin.leads.triage', 'admin.leads.triage_new', 'admin.leads.triage_review', 'admin.leads.import_csv', 'admin.leads.import_db'],
+        // TXN: adding and deleting files on the lead's Files card come with Edit.
+        'route' => ['admin.leads.edit', 'admin.leads.update', 'admin.leads.mass_update', 'admin.leads.triage', 'admin.leads.triage_new', 'admin.leads.triage_review', 'admin.leads.import_csv', 'admin.leads.import_db', 'admin.leads.files.store', 'admin.leads.files.delete'],
         'sort' => 3,
     ], [
         'key' => 'leads.delete',
@@ -135,7 +137,7 @@ return [
         // only give those two to the Administrator role.
         'key' => 'appointments',
         'name' => 'Appointments',
-        'route' => ['admin.appointments.show', 'admin.appointments.check', 'admin.appointments.suggest', 'admin.appointments.customers', 'admin.appointments.problem.handled', 'admin.appointments.photos.show'],
+        'route' => ['admin.appointments.show', 'admin.appointments.check', 'admin.appointments.suggest', 'admin.appointments.customers', 'admin.appointments.problem.handled', 'admin.appointments.files.show'],
         'sort' => 2.3,
     ], [
         // TXN: Workers chat (sidebar; Contact\WorkersChatController): one
@@ -172,12 +174,12 @@ return [
     ], [
         'key' => 'my_work.visits',
         'name' => 'Visit details',
-        'route' => ['admin.my_work.visits.show', 'admin.my_work.photos.show'],
+        'route' => ['admin.my_work.visits.show', 'admin.my_work.files.show'],
         'sort' => 1,
     ], [
         'key' => 'my_work.visits.update',
-        'name' => "Mark done, Can't finish, notes, photos",
-        'route' => ['admin.my_work.visits.done', 'admin.my_work.visits.notes', 'admin.my_work.visits.problem', 'admin.my_work.visits.photos'],
+        'name' => "Mark done, Can't finish, notes, files",
+        'route' => ['admin.my_work.visits.done', 'admin.my_work.visits.notes', 'admin.my_work.visits.problem', 'admin.my_work.visits.files', 'admin.my_work.files.delete'],
         'sort' => 1,
     ], [
         'key' => 'quotes',

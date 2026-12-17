@@ -11,6 +11,7 @@ use Webkul\Admin\Models\Worker;
 use Webkul\Admin\Support\Contact\LeadStageService;
 use Webkul\Admin\Support\Contact\PipelineEvents;
 use Webkul\Admin\Support\Contact\WorkerRouteService;
+use Webkul\Admin\Support\Portal\LeadFiles;
 use Webkul\Admin\Support\Portal\VisitThread;
 use Webkul\Admin\Support\Portal\WorkerChat;
 use Webkul\Admin\Support\Portal\WorkerPortal;
@@ -108,10 +109,10 @@ class MyWorkController extends Controller
         return view('admin::portal.my-work.visit', [
             'worker' => $worker,
             'card' => $card,
-            'photos' => VisitThread::photos($activity->id),
+            'files' => LeadFiles::forVisit($activity->id),
             'reasons' => VisitThread::problemReasons(),
-            'maxPhotos' => (int) config('automation.visits.photo_max_count', 20),
-            'maxMb' => (int) config('automation.visits.photo_max_mb', 10),
+            'filesLeft' => LeadFiles::left(LeadFiles::leadOf($activity->id), $activity->id),
+            'maxMb' => LeadFiles::maxMb(),
         ]);
     }
 
@@ -216,59 +217,66 @@ class MyWorkController extends Controller
         return redirect()->to(route('admin.my_work.visits.show', $activity->id).'#chat')->with('success', 'The office has been told.');
     }
 
-    /** Photos from the visit (several at once; camera or gallery on a phone). */
-    public function photos(Request $request, int $id): RedirectResponse
+    /** Photos and any other files from the visit (several at once; camera, gallery or files on a phone). */
+    public function files(Request $request, int $id): RedirectResponse
     {
         $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
         $activity = $this->visit($worker, $id);
-        $maxMb = (int) config('automation.visits.photo_max_mb', 10);
-        $left = (int) config('automation.visits.photo_max_count', 20) - VisitThread::photos($activity->id)->count();
-        $back = route('admin.my_work.visits.show', $activity->id).'#photos';
+        [$leadId, $personId] = VisitThread::links((int) $activity->id);
+        $left = LeadFiles::left($leadId, (int) $activity->id);
+        $back = route('admin.my_work.visits.show', $activity->id).'#files';
 
-        if ($left <= 0) {
-            return redirect()->to($back)->withErrors(['photos' => 'This visit already has the most photos allowed.']);
+        if (WorkerPortal::isCancelled($activity)) {
+            return redirect()->to($back)->with('warning', 'This visit was cancelled.');
         }
 
-        $request->validate([
-            'photos' => ['required', 'array', 'max:'.$left],
-            'photos.*' => ['file', 'max:'.($maxMb * 1024)],
-        ], [
-            'photos.required' => 'Choose at least one photo.',
-            'photos.max' => "You can add {$left} more ".($left === 1 ? 'photo' : 'photos').' to this visit.',
-            'photos.*.max' => "Each photo can be at most {$maxMb} MB.",
-            'photos.*.file' => 'That file could not be uploaded. Try again.',
-        ]);
+        if ($left <= 0) {
+            return redirect()->to($back)->withErrors(['files' => 'This job already has the most files allowed.']);
+        }
 
-        foreach ($request->file('photos') as $file) {
-            $extension = strtolower((string) $file->getClientOriginalExtension());
-            $mime = (string) $file->getMimeType();
+        [$rules, $messages] = LeadFiles::rules($left);
+        $validator = validator($request->all(), $rules, $messages);
 
-            if (! in_array($extension, VisitThread::PHOTO_EXTENSIONS, true) || ! str_starts_with($mime, 'image/')) {
-                return redirect()->to($back)->withErrors(['photos' => 'Only photos (JPG, PNG, WebP, HEIC) can be added.']);
-            }
+        if ($validator->fails()) {
+            return redirect()->to($back)->withErrors($validator);
         }
 
         $user = auth()->guard('user')->user();
-        foreach ($request->file('photos') as $file) {
-            VisitThread::storePhoto($activity, $file, $worker, $user);
+        foreach ($request->file('files') as $file) {
+            LeadFiles::store($file, $leadId, (int) $activity->id, $worker, $user);
         }
 
-        $count = count($request->file('photos'));
-        [$leadId, $personId] = VisitThread::links((int) $activity->id);
-        PipelineEvents::record('visit_photos', "{$worker->name} added {$count} ".($count === 1 ? 'photo' : 'photos').' to '.VisitThread::visitLine(WorkerPortal::visitCards(collect([$activity]))->first()),
+        $count = count($request->file('files'));
+        PipelineEvents::record('files_added', "{$worker->name} added {$count} ".($count === 1 ? 'file' : 'files').' to '.VisitThread::visitLine(WorkerPortal::visitCards(collect([$activity]))->first()),
             ['activity_id' => $activity->id, 'worker_id' => $worker->id], $leadId, $personId);
 
-        return redirect()->to($back)->with('success', $count === 1 ? 'Photo added.' : "{$count} photos added.");
+        return redirect()->to($back)->with('success', $count === 1 ? 'File added.' : "{$count} files added.");
     }
 
-    /** One photo of one of the worker's own visits. */
-    public function photo(int $photo)
+    /** One file of the worker's own visit, or of that visit's lead. */
+    public function file(int $file)
     {
         $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
-        $row = \Illuminate\Support\Facades\DB::table('txn_visit_photos')->find($photo) ?? abort(404);
-        $this->visit($worker, (int) $row->activity_id);
+        $row = LeadFiles::find($file) ?? abort(404);
+        abort_unless(LeadFiles::workerCanSee($worker, $row), 403, 'This file is not on your schedule.');
 
-        return VisitThread::photoResponse($row);
+        return LeadFiles::response($row);
+    }
+
+    /** Deletes a file the worker added themselves. */
+    public function deleteFile(Request $request, int $file): RedirectResponse
+    {
+        $worker = $this->worker() ?? abort(403, 'Your login is not linked to a worker.');
+        $row = LeadFiles::find($file) ?? abort(404);
+        abort_unless(LeadFiles::workerCanDelete($worker, $row), 403, 'You can only delete files you added.');
+
+        LeadFiles::delete($row);
+        PipelineEvents::record('file_deleted', "{$worker->name} deleted the file ".LeadFiles::name($row),
+            ['activity_id' => $row->activity_id, 'worker_id' => $worker->id], $row->lead_id, $row->activity_id ? VisitThread::links((int) $row->activity_id)[1] : null);
+
+        $visit = (int) $request->input('visit') ?: (int) $row->activity_id;
+
+        return redirect()->to(($visit ? route('admin.my_work.visits.show', $visit) : route('admin.my_work.index')).'#files')->with('success', 'File deleted.');
     }
 
     /** Mark done (done = 1) or undo (done = 0). Not for cancelled visits. */

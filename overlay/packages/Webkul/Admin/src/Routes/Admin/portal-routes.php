@@ -39,9 +39,12 @@ Route::controller(MyWorkController::class)->prefix('my-work')->group(function ()
 
     Route::post('visits/{id}/problem', 'problem')->whereNumber('id')->name('admin.my_work.visits.problem');
 
-    Route::post('visits/{id}/photos', 'photos')->whereNumber('id')->name('admin.my_work.visits.photos');
+    // Photos and any other files (Support\Portal\LeadFiles), shared with the visit's lead.
+    Route::post('visits/{id}/files', 'files')->whereNumber('id')->name('admin.my_work.visits.files');
 
-    Route::get('photos/{photo}', 'photo')->whereNumber('photo')->name('admin.my_work.photos.show');
+    Route::get('files/{file}', 'file')->whereNumber('file')->name('admin.my_work.files.show');
+
+    Route::delete('files/{file}', 'deleteFile')->whereNumber('file')->name('admin.my_work.files.delete');
 });
 
 Route::controller(WorkerLoginController::class)->prefix('contacts/workers/{worker}/login')->group(function () {
