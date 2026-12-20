@@ -821,6 +821,28 @@ settings plans or cancels the reminders of upcoming visits (next 90 days).
 Events: `visit_reminder_scheduled`, `visit_reminder_sent`,
 `visit_reminder_skipped`.
 
+**Google review email after the job** (`Support\Automation\ReviewRequest`,
+since 2026-12-20): "Thank you for choosing {company}", with a **Rate us on
+Google** button, sent to the customer **2 hours after** the assigned worker
+presses **Mark done** on the visit in My work (hours on Follow-ups; 0 = right
+away). "Mark not done" before then cancels it. Switched on in Automation:
+"Google review email (after the visit is done)" (Email engine), **off** by
+default. It also needs the **Google review link** on Company & sender (Google
+Business Profile > Ask for reviews); without one nothing is planned and the
+skip is logged. **Once per customer**: a contact already sent one (or with one
+waiting) is not asked again for a later visit. Email only (Yelp customers get
+it at their Yelp relay address; never the Yelp chat or a text); the email
+guard and the unsubscribed list apply, and a STOP reply cancels a waiting one.
+Only a visit marked done by a worker counts (`additional.txn.done_at`), never
+a cancelled one (also stored as done) or a visit closed some other way.
+Wording: Emails > "Google review email" (subject, text, button label,
+closing), also per service. It is an entry in `txn_scheduled_messages` (kind
+`review_request`, `activity_id`) shown on Scheduled Follow Ups with Send now /
+Change time / Cancel; the lead's stage moves (Visit done right after) and
+bookings never cancel it (`MessageScheduler::VISIT_KINDS`). Switching it off
+cancels waiting ones; new hours re-time them (from the done time). Events:
+`review_request_scheduled`, `review_request_sent`, `review_request_skipped`.
+
 **Taken hours close everywhere** (`LinkSlotCloser`, on `txn.booking.changed`
 and on a Krayin-only move): when a worker is booked, that hour is taken off
 every other open booking link that offers it with that worker (event
@@ -836,7 +858,7 @@ controller `Settings\TxnSettingsController`, migration
 
 | Screen | Settings |
 | --- | --- |
-| Company & sender | company name, rep name, rep cell, office phone, email accent colour, SMS signature |
+| Company & sender | company name, rep name, rep cell, office phone, email accent colour, SMS signature, Google review link |
 | Services | service list (keywords → category → flow; first match wins), each service's confirmation line, the line for other services |
 | Service area & scheduling | area centre (address looked up once, or lat/lon) and radius, out-of-area message (shown on out-of-area leads with a Copy button), slot times, times to offer, days ahead, minimum notice, visit length, most times per day, max extra drive, time zone (a change needs a ticked box: stored appointments keep their clock times); "Ranking & routes (advanced)": road times on/off, most points per road-times request, "near a job" minutes, extra drive counted as equal, road distance factor, average speed, routing server (OSRM), traffic factor outside rush hours, weekday rush hours (from / to / factor rows), drive back to start, days to reuse road routes. Company hours and holidays: Settings > TXN Settings > Working hours & holidays |
 | Follow-ups | reminder / final / move-to-Monthly-emails hours (must go up), hours before an offered time, new link in the reminder, visit reminder hours (before the visit, minimum booked-ahead), Lost reason (kept for the unsubscribe step) |

@@ -8,7 +8,7 @@
 
     @php
         $groups = \Webkul\Admin\Support\Contact\TxnSettings::EMAIL_PARTS;
-        $groupIcons = ['shared' => 'pen', 'link' => 'mail', 'reminder' => 'bell', 'final' => 'clock', 'cancelled' => 'alert', 'rescheduled' => 'calendar', 'confirmed' => 'calendar', 'visit_reminder' => 'home'];
+        $groupIcons = ['shared' => 'pen', 'link' => 'mail', 'reminder' => 'bell', 'final' => 'clock', 'cancelled' => 'alert', 'rescheduled' => 'calendar', 'confirmed' => 'calendar', 'visit_reminder' => 'home', 'review_request' => 'sparkle'];
         $smsKey = 'sms.templates.booking_link';
         $smsValue = old('sms_booking_link', $values[$smsKey]);
 
@@ -359,6 +359,14 @@
                     const box = doc.getElementById('txn-button-box');
                     if (box) {
                         box.style.display = button.trim() ? '' : 'none';
+                    }
+
+                    // Google review email: its own button ("button" part of that email).
+                    const reviewBox = doc.getElementById('txn-review-box');
+                    if (reviewBox) {
+                        const reviewButton = fill(value(kind, 'button'));
+                        set(doc, 'txn-review-button', reviewButton, false);
+                        reviewBox.style.display = reviewButton.trim() ? '' : 'none';
                     }
 
                     const badge = byId('preview-svc');

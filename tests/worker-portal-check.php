@@ -244,6 +244,28 @@ try {
             && DB::table('txn_events')->where('event', 'visit_note')->where('person_id', $personA->id)->exists());
     }
 
+    // ---- Google review email (Support\Automation\ReviewRequest): Mark done plans it, undo cancels it ----
+    if (Schema::hasColumn('txn_scheduled_messages', 'activity_id')) {
+        $reviewConfig = ['automation.enabled' => config('automation.enabled'), 'automation.email.enabled' => config('automation.email.enabled'),
+            'automation.email.review_request' => config('automation.email.review_request'), 'lead_messages.google_review_url' => config('lead_messages.google_review_url')];
+        config(['automation.enabled' => true, 'automation.email.enabled' => true, 'automation.email.review_request' => true, 'lead_messages.google_review_url' => 'https://g.page/r/portal-check/review']);
+        $reviewRow = fn (string $status) => DB::table('txn_scheduled_messages')->where('kind', 'review_request')->where('activity_id', $visitA)->where('status', $status)->orderByDesc('id')->first();
+        $mailsBeforeReview = $mailCount();
+
+        $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 0]);
+        $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 1]);
+        $pendingReview = $reviewRow('pending');
+        $check('Mark done (Google review email on) -> review email scheduled for the customer, nothing sent yet', $pendingReview && (int) $pendingReview->person_id === $personA->id && $mailCount() === $mailsBeforeReview,
+            json_encode($pendingReview));
+
+        $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 0]);
+        $check('Mark not done -> the review email is cancelled', ! $reviewRow('pending') && $reviewRow('cancelled'));
+
+        // Back to done (the checks below expect it), with the email switched back as it was.
+        config($reviewConfig);
+        $call('POST', route('admin.my_work.visits.done', $visitA, false), ['done' => 1]);
+    }
+
     // ---- Field visits: chat with the office, "Can't finish", photos (VisitThread) ----
     \Illuminate\Support\Facades\Storage::fake('local');
     config([

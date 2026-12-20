@@ -90,6 +90,7 @@ try {
     // Shipped defaults, read before the checks change any config.
     $defaultVisitEmail = config('automation.email.visit_reminder');
     $defaultVisitSms = config('automation.sms.visit_reminder');
+    $defaultReviewEmail = config('automation.email.review_request');
 
     config([
         'mail.default' => 'array', 'queue.default' => 'sync', 'cache.default' => 'array',
@@ -576,6 +577,91 @@ try {
     $sched->syncWithSettings();
     $check('Switched back on -> scheduled again for the upcoming visit', (bool) $vrRow($fourth->id));
     config(['automation.email.visit_reminder' => false]);
+
+    // =====================================================================
+    $section = 'Google review email (after the visit)';
+    // =====================================================================
+    $check('Google review email is off by default', $defaultReviewEmail === false);
+    $rrTest = 'review.check@txn-check.example';
+    config([
+        'automation.enabled' => true, 'automation.email.enabled' => true, 'automation.email.review_request' => true,
+        'follow_ups.review_request_after_hours' => 2, 'lead_messages.google_review_url' => '',
+        'mail_guard.allowed_recipients' => [$test, $rrTest],
+    ]);
+    $reviews = app(\Webkul\Admin\Support\Automation\ReviewRequest::class);
+    $rrRow = fn (int $activityId, string $status = 'pending') => DB::table('txn_scheduled_messages')->where('kind', 'review_request')->where('activity_id', $activityId)->where('status', $status)->orderByDesc('id')->first();
+    // What MyWorkController::done stores, then its call to ReviewRequest.
+    $markDone = function (int $activityId, bool $done = true) use ($reviews) {
+        $additional = json_decode((string) DB::table('activities')->where('id', $activityId)->value('additional'), true) ?: [];
+        if ($done) {
+            $additional['txn']['done_at'] = now()->toIso8601String();
+        } else {
+            unset($additional['txn']['done_at']);
+        }
+        DB::table('activities')->where('id', $activityId)->update(['is_done' => $done ? 1 : 0, 'additional' => json_encode($additional)]);
+        $reviews->visitDone($activityId, $done);
+    };
+    $rrPerson = $makePerson($rrTest, '713-555-0177');
+    $rrLead = $makeLead('Gutter cleaning', $rrPerson);
+    $rrVisit = $appts->book($rrPerson, Lead::find($rrLead->id), $vrWorker, $far->addDays(10)->setTime(9, 0), false, null, true);
+
+    $markDone($rrVisit->id);
+    $check('No Google review link set -> nothing scheduled, logged', ! $rrRow($rrVisit->id) && $events('review_request_skipped', $rrLead)->isNotEmpty());
+
+    config(['lead_messages.google_review_url' => 'https://g.page/r/txn-check/review']);
+    $markDone($rrVisit->id, false);
+    $markDone($rrVisit->id);
+    $rr = $rrRow($rrVisit->id);
+    $minutes = $rr ? CarbonImmutable::now('UTC')->diffInMinutes(CarbonImmutable::parse($rr->due_at, 'UTC'), false) : null;
+    $check('Visit marked done -> review email scheduled 2 hours later, logged', $rr && $minutes >= 118 && $minutes <= 121 && (int) $rr->person_id === $rrPerson->id
+        && $events('review_request_scheduled', $rrLead)->isNotEmpty(), (string) ($rr->due_at ?? 'none').", {$minutes} min");
+
+    app(\Webkul\Admin\Support\Contact\LeadStageService::class)->visitDone(Lead::find($rrLead->id));
+    $sched->cancelForLead($rrLead->id, 'Check stage move');
+    $check('The lead moving stage (Visit done) does not cancel it', (bool) $rrRow($rrVisit->id));
+
+    $markDone($rrVisit->id, false);
+    $check('Visit marked not done -> the review email is cancelled', ! $rrRow($rrVisit->id) && (bool) $rrRow($rrVisit->id, 'cancelled'));
+    $markDone($rrVisit->id);
+    $check('Marked done again -> scheduled again', (bool) $rrRow($rrVisit->id));
+
+    $mailsBefore = $mails()->count();
+    $sched->sendNow($rrRow($rrVisit->id)->id, 'Check Staff');
+    $rrSent = $rrRow($rrVisit->id, 'sent');
+    $rrMail = collect(app('mail.manager')->mailer('array')->getSymfonyTransport()->messages())->last()?->getOriginalMessage();
+    $check('Send now -> "Thank you for choosing" email to the customer with the Google button and link, logged', $rrSent && $mails()->count() === $mailsBefore + 1
+        && $mails()->last() === $rrTest
+        && str_contains((string) $rrMail?->getSubject(), 'Thank you for choosing')
+        && str_contains((string) $rrMail?->getHtmlBody(), 'href="https://g.page/r/txn-check/review"')
+        && str_contains((string) $rrMail?->getHtmlBody(), 'Rate us on Google')
+        && str_contains((string) $rrMail?->getTextBody(), 'Rate us on Google: https://g.page/r/txn-check/review')
+        && $events('review_request_sent', $rrLead)->isNotEmpty(), (string) ($rrSent->reason ?? 'not sent'));
+
+    $rrSecond = $appts->book($rrPerson, Lead::find($rrLead->id), $vrWorker, $far->addDays(12)->setTime(9, 0), false, null, true);
+    $markDone($rrSecond->id);
+    $check('Same customer, a later visit done -> not asked again (once per customer)', ! $rrRow($rrSecond->id)
+        && str_contains((string) $events('review_request_skipped', $rrLead)->last()?->summary, 'already'));
+
+    $rrCancelled = $appts->book($rrPerson, Lead::find($rrLead->id), $vrWorker, $far->addDays(13)->setTime(9, 0), false, null, true);
+    $appts->cancel(\Webkul\Activity\Models\Activity::find($rrCancelled->id), 'Check cancel');
+    $reviews->visitDone($rrCancelled->id, true);
+    $check('A cancelled visit (stored as done, but never marked done) -> nothing scheduled', ! $rrRow($rrCancelled->id));
+
+    $rrPerson2 = $makePerson('review.two@txn-check.example', '713-555-0166');
+    $rrLead2 = $makeLead('Roof repair', $rrPerson2);
+    $rrVisit2 = $appts->book($rrPerson2, Lead::find($rrLead2->id), $vrWorker, $far->addDays(14)->setTime(9, 0), false, null, true);
+    $markDone($rrVisit2->id);
+    $hadReview = (bool) $rrRow($rrVisit2->id);
+    config(['follow_ups.review_request_after_hours' => 5]);
+    $sched->syncWithSettings();
+    $retimed = $rrRow($rrVisit2->id);
+    $retimedMinutes = $retimed ? CarbonImmutable::now('UTC')->diffInMinutes(CarbonImmutable::parse($retimed->due_at, 'UTC'), false) : null;
+    $check('Hours changed -> the waiting email moves to the new time', $hadReview && $retimedMinutes >= 298 && $retimedMinutes <= 301, "{$retimedMinutes} min");
+    config(['automation.email.review_request' => false]);
+    $sched->syncWithSettings();
+    $check('Switched off -> waiting review emails cancelled', ! $rrRow($rrVisit2->id)
+        && str_contains((string) ($rrRow($rrVisit2->id, 'cancelled')->reason ?? ''), 'switched off'));
+    config(['automation.email.review_request' => false, 'follow_ups.review_request_after_hours' => 2, 'lead_messages.google_review_url' => '', 'mail_guard.allowed_recipients' => [$test]]);
 
     // =====================================================================
     $section = 'Screens';

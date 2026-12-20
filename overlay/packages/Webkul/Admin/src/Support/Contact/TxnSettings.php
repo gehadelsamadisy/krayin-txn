@@ -232,6 +232,12 @@ final class TxnSettings
             'intro' => ['Text', false, true],
             'closing' => ['Closing', false, false],
         ]],
+        'review_request' => ['Google review email (thank you, after the visit is done)', [
+            'subject' => ['Subject', true, true],
+            'intro' => ['Text (before the button)', false, true],
+            'button' => ['Button label (opens the Google review link)', true, true],
+            'closing' => ['Closing (after the button)', false, false],
+        ]],
     ];
 
     /** Placeholders allowed in the AI reply booking messages (ReplyBookingEngine::template). */
@@ -265,6 +271,7 @@ final class TxnSettings
             'lead_messages.rep_cell' => ['company', 'text', 'Rep cell', ['max' => 40]],
             'lead_messages.office_phone' => ['company', 'text', 'Office phone', ['max' => 40]],
             'lead_messages.accent' => ['company', 'color', 'Email accent colour', []],
+            'lead_messages.google_review_url' => ['company', 'url', 'Google review link', ['max' => 255]],
             'sms.signature' => ['company', 'text', 'SMS signature', ['required' => true, 'max' => 100]],
             'sms.templates.booking_link' => ['emails', 'template', 'Text message: booking link', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS, 'must_have' => ['link']]],
             'sms.templates.reminder' => ['emails', 'template', 'Text message: reminder', ['required' => true, 'max' => 640, 'one_line' => true, 'placeholders' => self::SMS_PLACEHOLDERS, 'must_have' => ['link']]],
@@ -313,6 +320,7 @@ final class TxnSettings
             'follow_ups.new_link_each_follow_up' => ['follow-ups', 'bool', 'New link with fresh times in the reminder', []],
             'follow_ups.visit_reminder_before_hours' => ['follow-ups', 'int', 'Visit reminder: hours before the visit', ['min' => 1, 'max' => 168]],
             'follow_ups.visit_reminder_min_lead_hours' => ['follow-ups', 'int', 'Visit reminder: only for visits booked more than this many hours ahead', ['min' => 0, 'max' => 720]],
+            'follow_ups.review_request_after_hours' => ['follow-ups', 'int', 'Google review email: hours after the visit is marked done', ['min' => 0, 'max' => 336]],
             'follow_ups.opt_out_enabled' => ['follow-ups', 'bool', 'Stop everything when a customer replies STOP', []],
             'follow_ups.opt_out_lost_reason' => ['follow-ups', 'text', 'Lost reason after a STOP reply', ['required' => true, 'max' => 200]],
             'follow_ups.opt_out_confirm' => ['follow-ups', 'bool', 'Send one confirmation after a STOP reply', []],
@@ -398,6 +406,7 @@ final class TxnSettings
             'automation.email.cancel_notice' => ['automation', 'bool', 'Cancellation email', []],
             'automation.email.confirmation' => ['automation', 'bool', 'Booking confirmation email', []],
             'automation.email.visit_reminder' => ['automation', 'bool', 'Visit reminder ("we\'re coming")', []],
+            'automation.email.review_request' => ['automation', 'bool', 'Google review email (after the visit is done)', []],
             'automation.sms.enabled' => ['automation', 'bool', 'SMS engine', []],
             'automation.sms.booking_link' => ['automation', 'bool', 'Text the booking link', []],
             'automation.sms.reminder' => ['automation', 'bool', 'Reminder text', []],

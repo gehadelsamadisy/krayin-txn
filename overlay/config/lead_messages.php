@@ -12,6 +12,11 @@ return [
     'office_phone' => env('TXN_OFFICE_PHONE', ''),
     // Button and accent colour in emails.
     'accent' => env('TXN_EMAIL_ACCENT', '#0B84C6'),
+    // Where the "thank you" email after a finished visit sends customers to
+    // rate the company (Support\Automation\ReviewRequest): the Google Business
+    // Profile "Ask for reviews" link, e.g. https://g.page/r/XXXX/review.
+    // Empty = that email is not sent. Changed on Company & sender.
+    'google_review_url' => env('TXN_GOOGLE_REVIEW_URL', ''),
 
     // Confirmation (requirements A9): the line added for each service
     // category (the lead check's "Service Category"). Roof and siding are the
@@ -85,6 +90,15 @@ return [
             'subject' => 'Your free estimate is booked for {appointment_date} | {company}',
             'intro' => 'Thank you for booking with {company}. Your **free, no-obligation {service} estimate** is set for **{appointment_date} at {appointment_time}** at {property_address}.',
             'closing' => 'If anything changes, use the reschedule or cancel link in your booking email, reply to this email or {call}.',
+        ],
+        // After the job: a worker pressed "Mark done" on the visit (Email engine,
+        // "Google review email"; ReviewRequest). The button opens the Google
+        // review link (Company & sender). Hours on Follow-ups.
+        'review_request' => [
+            'subject' => 'Thank you for choosing {company}!',
+            'intro' => "Thank you for choosing **{company}** for your {service} project. We hope you're happy with the work.\n\nIf you have a minute, we'd really appreciate it if you could rate us on Google. It only takes a moment and helps other homeowners find us.",
+            'button' => 'Rate us on Google',
+            'closing' => "If anything isn't right, just reply to this email or {call} and we'll take care of it.",
         ],
     ],
 

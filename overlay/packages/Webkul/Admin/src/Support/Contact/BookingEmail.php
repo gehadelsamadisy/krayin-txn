@@ -236,8 +236,12 @@ final class BookingEmail
         return $data + $this->texts($kind, $data) + ['parts' => $this->sharedParts($data)];
     }
 
-    /** Kinds about a booked visit (booked, moved, cancelled): no times or button, the closing always shown. */
-    public const CHANGE_KINDS = ['cancelled', 'rescheduled', 'confirmed', 'visit_reminder'];
+    /**
+     * Kinds about a booked visit (booked, moved, cancelled, done): no times,
+     * the closing always shown. review_request (after the visit) has a
+     * button of its own that opens the Google review link ($url).
+     */
+    public const CHANGE_KINDS = ['cancelled', 'rescheduled', 'confirmed', 'visit_reminder', 'review_request'];
 
     /**
      * Subject, intro (before the times) and closing (after the button) for
@@ -258,6 +262,8 @@ final class BookingEmail
             'subject' => self::fill($templates['subject'] ?? '', $vars),
             'intro' => self::fill($templates[$intro] ?? '', $vars),
             'closing' => $offer || in_array($kind, self::CHANGE_KINDS, true) ? self::fill($templates['closing'] ?? '', $vars) : '',
+            // The Google review email's own button (its "button" part); empty for the other kinds.
+            'reviewButton' => $kind === 'review_request' ? self::fill($templates['button'] ?? '', $vars) : '',
         ];
     }
 
@@ -268,20 +274,23 @@ final class BookingEmail
      * the email (it checks the mail key, keeps a copy in Mail > Sent) and
      * 'sms' to SmsSender::send($person, $sms, $lead). Guards apply there.
      *
-     * $kind: 'cancelled' or 'rescheduled'.
+     * $kind: one of CHANGE_KINDS.
      * $vars (all optional):
      *   starts_at         DateTimeInterface|string, the (new) visit time as
      *                     stored (wall-clock time, not converted)
      *   appointment_date  "Tuesday, Mar 2" (default: from starts_at)
      *   appointment_time  "9:00 AM" (default: from starts_at)
      *   property_address  the visit address (default "your property")
+     *   url               review_request: the Google review link (the button)
+     *
+     * 'sms' is empty for a kind without a text template (review_request).
      *
      * @return array{kind: string, category: ?string, subject: string, html: string, text: string, sms: string, data: array}
      */
     public function appointmentChange(string $kind, Person $person, $lead, array $vars = []): array
     {
         if (! in_array($kind, self::CHANGE_KINDS, true)) {
-            throw new \InvalidArgumentException("Unknown appointment change \"{$kind}\"; use cancelled, rescheduled, confirmed or visit_reminder.");
+            throw new \InvalidArgumentException("Unknown appointment change \"{$kind}\"; use ".implode(', ', self::CHANGE_KINDS).'.');
         }
 
         $start = $vars['starts_at'] ?? null;
@@ -296,7 +305,8 @@ final class BookingEmail
             'property_address' => $address,
         ];
 
-        $data = array_merge($this->data($person, $lead, (string) config('slot_finder.timezone'), [], null, $kind), $visit);
+        $url = trim((string) ($vars['url'] ?? '')) ?: null;
+        $data = array_merge($this->data($person, $lead, (string) config('slot_finder.timezone'), [], $url, $kind), $visit);
         $data = array_merge($data, $this->texts($kind, $data), ['parts' => $this->sharedParts($data)]);
 
         return [
@@ -305,7 +315,8 @@ final class BookingEmail
             'subject' => self::plain($data['subject']),
             'html' => view('admin::emails.booking-link', $data)->render(),
             'text' => view('admin::emails.booking-link-text', $data)->render(),
-            'sms' => $this->smsText($person, $lead, '', $kind, $visit['appointment'], $visit),
+            // smsText() falls back to the booking-link text for an unknown kind: never for these.
+            'sms' => in_array($kind, ServiceTemplates::SMS_KINDS, true) ? $this->smsText($person, $lead, '', $kind, $visit['appointment'], $visit) : '',
             'data' => $data,
         ];
     }

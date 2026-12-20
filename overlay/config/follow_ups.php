@@ -25,6 +25,11 @@ return [
     // visit_reminder_min_lead_hours before they start. Switches on Automation.
     'visit_reminder_before_hours' => (int) env('VISIT_REMINDER_BEFORE_HOURS', 24),
     'visit_reminder_min_lead_hours' => (int) env('VISIT_REMINDER_MIN_LEAD_HOURS', 48),
+    // "Thank you, rate us on Google" email (Support\Automation\ReviewRequest):
+    // sent this many hours after a worker presses "Mark done" on the visit
+    // (0 = right away). "Mark not done" before then cancels it. Switch on
+    // Automation, Google link on Company & sender, wording on Emails.
+    'review_request_after_hours' => (int) env('REVIEW_REQUEST_AFTER_HOURS', 2),
     // A customer writes STOP (Bulk emails > STOP words) in the Yelp chat, by
     // text or in an email reply, at any point (Support\Contact\CustomerOptOut):
     // follow-ups and scheduled messages stop, their addresses go on the

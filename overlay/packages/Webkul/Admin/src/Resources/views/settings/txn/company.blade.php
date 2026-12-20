@@ -14,6 +14,9 @@
             ['message', 'Text messages', 'How customer texts are signed.', [
                 $field('sms_signature', 'sms.signature', 'Who the customer texts are from: {signature} in the text message ("Hi Jane, this is ...").', 'e.g. Sam | TXN Home Services'),
             ]],
+            ['sparkle', 'Google reviews', 'Where the "thank you" email after a finished visit sends customers to rate you.', [
+                $field('google_review_url', 'lead_messages.google_review_url', 'In Google Business Profile, choose "Ask for reviews" and copy the link. The "Rate us on Google" button opens it. Leave empty and the thank-you email is not sent. Switched on in Automation, wording on Emails.', 'e.g. https://g.page/r/XXXXXXXX/review'),
+            ]],
         ];
     @endphp
 

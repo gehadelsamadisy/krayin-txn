@@ -311,6 +311,12 @@ class TxnSettingsController extends Controller
             $values['sms.signature'] = (string) $request->input('sms_signature', '');
         }
 
+        // Empty = no link (the Google review email is then not sent), not an invalid address.
+        if ($request->has('google_review_url')) {
+            $link = trim((string) $request->input('google_review_url'));
+            $values['lead_messages.google_review_url'] = $link === '' ? null : $link;
+        }
+
         return $values;
     }
 
@@ -543,8 +549,8 @@ class TxnSettingsController extends Controller
             $values["follow_ups.{$name}"] = $request->input($name);
         }
 
-        // Visit reminder hours (only when the form has them).
-        foreach (['visit_reminder_before_hours', 'visit_reminder_min_lead_hours'] as $name) {
+        // Visit reminder and Google review email hours (only when the form has them).
+        foreach (['visit_reminder_before_hours', 'visit_reminder_min_lead_hours', 'review_request_after_hours'] as $name) {
             if ($request->has($name)) {
                 $values["follow_ups.{$name}"] = $request->input($name);
             }
@@ -679,6 +685,7 @@ class TxnSettingsController extends Controller
             'rescheduled' => ['Appointment moved', $sample('rescheduled', [], null)],
             'confirmed' => ['Booking confirmation', $sample('confirmed', [], null)],
             'visit_reminder' => ['Visit reminder', $sample('visit_reminder', [], null)],
+            'review_request' => ['Google review (after the visit)', $sample('review_request', [], \Webkul\Admin\Support\Automation\ReviewRequest::reviewUrl() ?: 'https://g.page/r/your-business/review')],
         ];
 
         return $this->serviceWordingExtras() + [

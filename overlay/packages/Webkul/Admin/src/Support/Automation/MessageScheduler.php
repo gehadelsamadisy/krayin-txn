@@ -26,8 +26,10 @@ use Webkul\Admin\Support\Contact\PipelineEvents;
  * is no longer pending, or whose time was changed, does nothing.
  *
  * Also the "we're coming" visit reminder (kind visit_reminder, with
- * activity_id instead of follow_up_id; VisitReminder): same queue, same page,
- * but none of the follow-up cancellations below touch it.
+ * activity_id instead of follow_up_id; VisitReminder) and the Google review
+ * email after a visit is marked done (kind review_request; ReviewRequest):
+ * same queue, same page, but none of the follow-up cancellations below touch
+ * them (VISIT_KINDS).
  *
  * Rows are cancelled (with the reason) when the customer books, the lead
  * leaves Contacted, a newer link is sent, or the step / engine is switched
@@ -44,6 +46,9 @@ final class MessageScheduler
     ];
 
     public const QUEUE = 'txn-schedule';
+
+    /** Kinds about one visit (activity_id): left alone by the follow-up cancellations. */
+    public const VISIT_KINDS = [VisitReminder::KIND, ReviewRequest::KIND];
 
     public static function ready(): bool
     {
@@ -166,9 +171,11 @@ final class MessageScheduler
         $row = DB::table('txn_scheduled_messages')->find($id);
 
         try {
-            $result = $row->kind === VisitReminder::KIND
-                ? app(VisitReminder::class)->send($row, $manual)
-                : app(FollowUpService::class)->runStep($row, $manual);
+            $result = match ($row->kind) {
+                VisitReminder::KIND => app(VisitReminder::class)->send($row, $manual),
+                ReviewRequest::KIND => app(ReviewRequest::class)->send($row, $manual),
+                default => app(FollowUpService::class)->runStep($row, $manual),
+            };
         } catch (Throwable $exception) {
             Log::error('Scheduled message failed.', ['id' => $id, 'error' => $exception->getMessage()]);
             $result = ['status' => 'failed', 'reason' => $exception->getMessage()];
@@ -237,10 +244,10 @@ final class MessageScheduler
         return $followUpIds ? $this->cancelRows(DB::table('txn_scheduled_messages')->whereIn('follow_up_id', $followUpIds), $reason) : 0;
     }
 
-    /** The lead's follow-up rows (its visit reminders are about a booked visit and stay). */
+    /** The lead's follow-up rows (its visit reminders and Google review email are about a visit and stay). */
     public function cancelForLead(int $leadId, string $reason): int
     {
-        return $this->cancelRows(DB::table('txn_scheduled_messages')->where('lead_id', $leadId)->where('kind', '!=', VisitReminder::KIND), $reason);
+        return $this->cancelRows(DB::table('txn_scheduled_messages')->where('lead_id', $leadId)->whereNotIn('kind', self::VISIT_KINDS), $reason);
     }
 
     /**
@@ -253,7 +260,7 @@ final class MessageScheduler
             return;
         }
 
-        $query = DB::table('txn_scheduled_messages')->where('person_id', $personId)->where('kind', '!=', VisitReminder::KIND)
+        $query = DB::table('txn_scheduled_messages')->where('person_id', $personId)->whereNotIn('kind', self::VISIT_KINDS)
             ->when($leadId, fn ($q) => $q->where(fn ($w) => $w->where('lead_id', $leadId)->orWhereNull('lead_id')));
 
         $followUps = (clone $query)->where('status', 'pending')->pluck('follow_up_id')->unique()->all();
@@ -334,6 +341,7 @@ final class MessageScheduler
         }
 
         $this->syncVisitReminders();
+        $this->syncReviewRequests();
     }
 
     /** Visit reminders after a settings save (own try: a failure never stops the follow-ups' sync). */
@@ -343,6 +351,16 @@ final class MessageScheduler
             app(VisitReminder::class)->sync();
         } catch (Throwable $exception) {
             Log::error('Visit reminders not updated after a settings change.', ['error' => $exception->getMessage()]);
+        }
+    }
+
+    /** Google review emails after a settings save (own try, as above). */
+    private function syncReviewRequests(): void
+    {
+        try {
+            app(ReviewRequest::class)->sync();
+        } catch (Throwable $exception) {
+            Log::error('Google review emails not updated after a settings change.', ['error' => $exception->getMessage()]);
         }
     }
 
@@ -377,6 +395,7 @@ final class MessageScheduler
             'final' => "the final email to {$name}".$sms('sms.final'),
             'monthly' => "moving {$name}'s lead to Monthly emails",
             VisitReminder::KIND => "the visit reminder to {$name}".(Automation::rule('sms.visit_reminder') ? ' (+ text)' : ''),
+            ReviewRequest::KIND => "the Google review email to {$name}",
             // Rows from before 2026-12-02 (history only).
             'lost' => "marking {$name}'s lead Lost",
             default => "{$row->kind} for {$name}",

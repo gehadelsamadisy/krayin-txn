@@ -25,6 +25,7 @@ return [
         'cancel_notice' => true,      // email the customer when they cancel a booked visit
         'confirmation' => true,       // email the customer the booked date, time and address
         'visit_reminder' => false,    // "we're coming" reminder before a visit booked well ahead (Follow-ups: hours)
+        'review_request' => false,    // "thank you, rate us on Google" after a worker marks the visit done (ReviewRequest)
     ],
 
     // SMS engine: texts next to the emails above (Twilio, SMS guard).

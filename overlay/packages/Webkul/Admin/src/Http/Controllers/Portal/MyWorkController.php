@@ -329,6 +329,10 @@ class MyWorkController extends Controller
             $done ? $stages->visitDone($lead) : $stages->visitReopened($lead);
         }
 
+        // "Thank you, rate us on Google" email, a set time later (Automation switch; never throws).
+        // Undo cancels it if it hasn't gone out yet.
+        app(\Webkul\Admin\Support\Automation\ReviewRequest::class)->visitDone((int) $activity->id, $done);
+
         return redirect()->to($this->returnUrl($request, $activity))->with('success', $done ? 'Marked done.' : 'Marked not done.');
     }
 

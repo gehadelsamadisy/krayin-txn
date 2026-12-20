@@ -80,6 +80,11 @@
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.confirmation', 'help' => 'When a visit is booked (booking link, AI reply or staff): "Your free estimate is booked for … at … at (address)". Cal.com\'s own email does not always show the time (Yelp\'s inbox drops it). Wording on the Emails screen.'])
                         @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.visit_reminder', 'help' => '"We\'re coming": a message before the visit (Yelp chat for Yelp customers, otherwise email), only for visits booked well ahead. Hours on Follow-ups, wording on Emails. Off by default.'])
                     </div>
+
+                    <div class="tc-options">
+                        <span class="tc-label">After the job</span>
+                        @include('admin::settings.txn.partials.switch', $common + ['key' => 'automation.email.review_request', 'help' => '"Thank you for choosing us, rate us on Google": an email with a button to your Google review page, a set time after the worker presses "Mark done" on the visit. Once per customer; email only. Needs the Google review link on Company & sender. Hours on Follow-ups, wording on Emails. Off by default.'])
+                    </div>
                 </div>
             </section>
 

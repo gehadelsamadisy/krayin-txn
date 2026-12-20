@@ -9,6 +9,8 @@
     $accent = $sender['accent'];
     $kind = $kind ?? 'link';
     $offer = $kind !== 'final' && $url && $times;
+    // Google review email: its own button to the review link ($url), label from its "button" part.
+    $review = $kind === 'review_request' && $url;
     $parts = $parts ?? [];
     $hide = fn (?string $text) => trim((string) $text) === '' ? ' display:none;' : '';
 
@@ -68,9 +70,19 @@
                                 </table>
                             @endif
 
+                            @if ($review)
+                                <table id="txn-review-box" role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;{{ $hide($reviewButton ?? '') }}">
+                                    <tr>
+                                        <td align="center" bgcolor="{{ $accent }}" style="border-radius:6px;">
+                                            <a id="txn-review-button" href="{{ $url }}" target="_blank" style="display:inline-block; padding:13px 28px; font-family:Segoe UI, Arial, sans-serif; font-size:16px; font-weight:600; color:#FFFFFF; text-decoration:none; border-radius:6px;">{!! \Webkul\Admin\Support\Contact\BookingEmail::html($reviewButton ?? '') !!}</a>
+                                        </td>
+                                    </tr>
+                                </table>
+                            @endif
+
                             <p id="txn-closing" style="margin:0 0 16px; font-size:14px; color:#52606D;{{ $hide($closing) }}">{!! \Webkul\Admin\Support\Contact\BookingEmail::html($closing) !!}</p>
 
-                            @if ($offer)
+                            @if ($offer || $review)
                                 <p style="margin:0; font-size:14px; color:#52606D;">
                                     <span id="txn-fallback">{!! \Webkul\Admin\Support\Contact\BookingEmail::html($parts['fallback'] ?? '') !!}</span><br>
                                     <a href="{{ $url }}" style="color:{{ $accent }}; word-break:break-all;">{{ $url }}</a>

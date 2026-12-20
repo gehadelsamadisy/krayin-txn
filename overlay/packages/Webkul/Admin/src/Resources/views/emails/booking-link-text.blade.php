@@ -3,6 +3,8 @@
 @php
     $kind = $kind ?? 'link';
     $offer = $kind !== 'final' && $url && $times;
+    $review = $kind === 'review_request' && $url;
+    $reviewLabel = \Webkul\Admin\Support\Contact\BookingEmail::plain($reviewButton ?? '');
     $parts = $parts ?? [];
     $greeting = \Webkul\Admin\Support\Contact\BookingEmail::plain($parts['greeting'] ?? '');
     $timesHeading = \Webkul\Admin\Support\Contact\BookingEmail::plain($parts['times_heading'] ?? '');
@@ -23,6 +25,10 @@
 {!! $timesHeading !!}
 @endif
 {!! $url !!}
+@endif
+@if ($review)
+
+{!! $reviewLabel !== '' ? $reviewLabel.': ' : '' !!}{!! $url !!}
 @endif
 @if (trim((string) $closing) !== '')
 

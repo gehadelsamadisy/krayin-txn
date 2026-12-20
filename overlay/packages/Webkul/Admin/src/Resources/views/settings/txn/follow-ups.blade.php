@@ -93,6 +93,24 @@
                 </div>
             </section>
 
+            @php $reviewKey = 'follow_ups.review_request_after_hours'; @endphp
+            <section class="tc-card is-plain">
+                @include('admin::settings.txn.partials.card-head', ['icon' => 'sparkle', 'title' => 'Google review email (after the visit)', 'text' => '"Thank you for choosing us, rate us on Google", once per customer, after a worker marks the visit done. Switched on in Automation, Google link on Company & sender, wording on Emails.'])
+                <div class="tc-body">
+                    <div class="tc-grid">
+                        <div class="tc-field">
+                            <label for="f-review_request_after_hours" class="tc-label">{{ $fields[$reviewKey][2] }}</label>
+                            <div class="tc-unit">
+                                <input id="f-review_request_after_hours" type="number" name="review_request_after_hours" min="{{ $fields[$reviewKey][3]['min'] }}" max="{{ $fields[$reviewKey][3]['max'] }}" value="{{ old('review_request_after_hours', $values[$reviewKey]) }}" class="tc-input" @disabled(! $canEdit)>
+                                <span>hours</span>
+                            </div>
+                            <p class="tc-help">0 = right after "Mark done". A worker who presses "Mark not done" before then cancels it.</p>
+                            @include('admin::settings.txn.partials.field-meta', ['key' => $reviewKey])
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <section class="tc-card is-plain">
                 @include('admin::settings.txn.partials.card-head', ['icon' => 'tag', 'title' => 'Lost reason', 'text' => 'Written on a lead when Krayin closes it as Lost by itself. The follow-ups no longer do that (they move leads to Monthly emails); it is kept for when a customer unsubscribes from the monthly email.'])
                 <div class="tc-body">
