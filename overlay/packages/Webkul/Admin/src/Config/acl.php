@@ -40,6 +40,18 @@ return [
         'route' => ['admin.leads.event_log', 'admin.leads.event_log.export'],
         'sort' => 5,
     ], [
+        // TXN: Leads > Find & export (LeadFinderController): search leads by any field.
+        'key' => 'leads.find',
+        'name' => 'Find & export',
+        'route' => 'admin.leads.find',
+        'sort' => 5.5,
+    ], [
+        // CSV export, Copy emails, Add to a bulk list (that one also needs bulk_emails.edit).
+        'key' => 'leads.find.export',
+        'name' => 'Export, copy emails, add to a bulk list',
+        'route' => ['admin.leads.find.export', 'admin.leads.find.emails', 'admin.leads.find.add_to_list'],
+        'sort' => 1,
+    ], [
         // TXN: Leads > Scheduled Follow Ups (follow-up schedule).
         'key' => 'leads.scheduled',
         'name' => 'Scheduled Follow Ups',

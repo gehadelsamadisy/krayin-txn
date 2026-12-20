@@ -318,6 +318,46 @@ person (never Bcc), slowly. Since 2026-12-03.
   resume, test, monthly), `bulk_emails.edit` (lists, templates, unsubscribed).
 - Check: `tests/bulk-email-check.php` (array mailer, rolled back).
 
+## Find & export (Leads > Find & export)
+
+Search every lead by any field, then export it, copy its emails or add them
+to a bulk email list (`Support\Search\LeadFinder`, `Lead\LeadFinderController`,
+view `leads/find.blade.php`; since 2026-12-20). Tab "Find & export" on the
+Leads page. Read-only: no lead or contact is changed.
+
+- **Conditions** (as many as needed, matched *all* or *any*): field ·
+  operator · value. Fields: the lead's own (title, description, received,
+  marketplace Yelp / Angi / Other from the `[TXN-…]` tag, pipeline, stage,
+  value, source, type, sales owner, tags), the contact's (name, email,
+  phone, job title, organization) and **every custom field of leads and
+  contacts** from Krayin's attributes (ZIP, city, address, service, …): a
+  field added in Settings > Attributes is searchable at once. Operators by
+  type: text (contains, is any of a list, is exactly, starts with, does not
+  contain, empty / not empty), number, date (in company time), choice,
+  yes/no. Each field and operator shows its own instructions on the page.
+- **Lists:** "is any of" takes values separated by commas, semicolons or new
+  lines; a value ending in `*` is a prefix (`770*`). A 5-digit ZIP also
+  matches its ZIP+4. Phone numbers match by digits in any format; text
+  ignores capitals.
+- **Free text** (optional) searched in the fields ticked (none = all).
+- **Columns:** any field; chosen per user (remembered in `core_config`
+  `txn.leads.find.columns.{user}`); sort and page size (50–500).
+- **Selection:** tick leads on the page, or "Select all N matching" (every
+  page). Counts: leads, different usable emails, unsubscribed, no email.
+- **Export CSV** (columns chosen in the panel; one row per lead, or one row
+  per email address), **Copy emails** (each address once; falls back to a
+  selectable box on plain http), **Add to bulk list**: a new list or one
+  staff made (never the Monthly Emails list); each address once with the
+  first name, unsubscribed and no-email leads left out. A **snapshot**:
+  leads that match later are not added. Up to 50,000 leads per action.
+- Every export, copy and list addition is in the Event log
+  (`leads_exported`, `leads_added_to_list`) with who did it.
+- Permissions: `leads.find` (search), `leads.find.export` (export, copy,
+  add to a list; a list also needs `bulk_emails.edit`). Krayin's "own
+  leads only" permission applies.
+- Check: `tests/lead-finder-check.php` (own marked test leads, rolled back;
+  also run by `scripts/test-on-copy.sh`).
+
 ## Customer emails in Mail > Sent
 
 Every customer email Krayin sends is copied into Krayin's own `emails`

@@ -31,6 +31,18 @@ Route::controller(\Webkul\Admin\Http\Controllers\Lead\EventLogController::class)
     Route::get('export', 'export')->name('admin.leads.event_log.export');
 });
 
+// Leads > Find & export: search leads by any field, export / copy / add to a bulk list (LeadFinder).
+// Permissions: leads.find (search), leads.find.export (the three actions; a list also needs bulk_emails.edit).
+Route::controller(\Webkul\Admin\Http\Controllers\Lead\LeadFinderController::class)->prefix('leads/find')->group(function () {
+    Route::get('', 'index')->name('admin.leads.find');
+
+    Route::post('export', 'export')->name('admin.leads.find.export');
+
+    Route::post('emails', 'emails')->name('admin.leads.find.emails');
+
+    Route::post('add-to-list', 'addToList')->name('admin.leads.find.add_to_list');
+});
+
 // Leads > Scheduled messages: the follow-up schedule (MessageScheduler).
 Route::controller(\Webkul\Admin\Http\Controllers\Lead\ScheduledMessagesController::class)->prefix('leads/scheduled')->group(function () {
     Route::get('', 'index')->name('admin.leads.scheduled');

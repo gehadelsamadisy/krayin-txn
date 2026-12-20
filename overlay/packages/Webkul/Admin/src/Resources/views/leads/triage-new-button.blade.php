@@ -7,6 +7,7 @@
         $yelpUnread = bouncer()->hasPermission('yelp_messages') && \Webkul\Admin\Support\Contact\ServiceHealth::hasKey('msg_db')
             ? app(\Webkul\Admin\Support\Contact\YelpMessageStore::class)->unreadCount() : 0;
         $tabs = array_filter([
+            bouncer()->hasPermission('leads.find') ? ['Find & export', route('admin.leads.find'), 'Search leads by any field (ZIP, city, stage, …), export them or add their emails to a bulk list', 0] : null,
             bouncer()->hasPermission('leads.waiting') ? ['Waiting', route('admin.leads.waiting'), 'Customers sent a booking link who haven\'t booked yet', 0] : null,
             bouncer()->hasPermission('yelp_messages') ? ['Yelp messages', route('admin.leads.yelp_messages', $yelpUnread ? ['show' => 'unread'] : []), 'Yelp chats saved from Zapier: the customer\'s messages and ours', $yelpUnread] : null,
             bouncer()->hasPermission('leads.scheduled') ? ['Scheduled', route('admin.leads.scheduled'), 'Follow-ups planned with their exact times: cancel, send now or move', 0] : null,
