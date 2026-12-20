@@ -415,6 +415,9 @@
                 window.addEventListener('load', () => setTimeout(() => { addCustomizeLink(); check(); schedule(); }, 0));
             })();
         </script>
+
+        {{-- TXN: reminder popups (your own reminders, any page). --}}
+        @include('admin::reminders.popup')
     @endif
 
     {!! view_render_event('admin.layout.vue-app-mount.before') !!}

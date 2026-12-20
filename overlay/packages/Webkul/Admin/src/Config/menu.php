@@ -24,6 +24,18 @@ return [
     ],
 
     /**
+     * TXN: Reminders (each office user's own; RemindersController). Shortcut with
+     * its own permission "reminders"; the top-bar alarm button is there for everyone.
+     */
+    [
+        'key' => 'reminders',
+        'name' => 'Reminders',
+        'route' => 'admin.reminders.go',
+        'sort' => 2.05,
+        'icon-class' => 'icon-activity',
+    ],
+
+    /**
      * TXN: worker schedules and routes, one click away (shortcuts to the
      * Workers pages; own permissions in acl.php).
      */

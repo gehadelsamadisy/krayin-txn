@@ -40,6 +40,12 @@ return [
         'route' => ['admin.leads.event_log', 'admin.leads.event_log.export'],
         'sort' => 5,
     ], [
+        // TXN: the "Reminders" sidebar shortcut. The page itself is open to every office user (own reminders only).
+        'key' => 'reminders',
+        'name' => 'Reminders (sidebar)',
+        'route' => 'admin.reminders.go',
+        'sort' => 2.05,
+    ], [
         // TXN: Leads > Find & export (LeadFinderController): search leads by any field.
         'key' => 'leads.find',
         'name' => 'Find & export',

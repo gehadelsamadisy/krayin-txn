@@ -179,5 +179,31 @@ Route::controller(\Webkul\Admin\Http\Controllers\NotificationController::class)-
     Route::post('read-all', 'readAll')->name('admin.notifications.read_all');
 });
 
+// TXN: Reminders, each office user's own (Support\Reminders). No role permission needed (own reminders only;
+// worker-only logins get 403); "go" is the sidebar shortcut with its own permission "reminders" (acl.php).
+Route::controller(\Webkul\Admin\Http\Controllers\RemindersController::class)->prefix('reminders')->group(function () {
+    Route::get('', 'index')->name('admin.reminders.index');
+
+    Route::get('go', 'go')->name('admin.reminders.go');
+
+    Route::post('', 'store')->name('admin.reminders.store');
+
+    Route::put('{id}', 'update')->whereNumber('id')->name('admin.reminders.update');
+
+    Route::delete('{id}', 'destroy')->whereNumber('id')->name('admin.reminders.delete');
+
+    Route::post('{id}/done', 'done')->whereNumber('id')->name('admin.reminders.done');
+
+    Route::post('{id}/stop', 'stop')->whereNumber('id')->name('admin.reminders.stop');
+
+    // The popup on every page: ring what is due, list what is ringing; its buttons.
+    Route::get('ringing', 'ringing')->name('admin.reminders.ringing');
+
+    Route::post('{id}/act', 'act')->whereNumber('id')->name('admin.reminders.act');
+
+    // The composer's live summary ("Every Mon and Wed at 9:00 AM" + the next times).
+    Route::post('preview', 'preview')->name('admin.reminders.preview');
+});
+
 // TXN: My work (worker portal) + worker login accounts.
 require __DIR__.'/portal-routes.php';

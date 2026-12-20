@@ -102,6 +102,17 @@
         </div>
         @endunless
         
+        <!-- TXN: Reminders (office staff, own reminders). The number = reminders ringing now, kept up to date by reminders/popup. -->
+        @if (\Webkul\Admin\Support\Reminders\Reminders::ready() && \Webkul\Admin\Support\Reminders\Reminders::allowed(auth()->guard('user')->user()))
+            @php($txnRemCount = \Illuminate\Support\Facades\DB::table('txn_reminders')->where('user_id', auth()->guard('user')->id())->whereNull('done_at')->whereNotNull('ringing_at')->count())
+            <div @class(['txn-rem', 'is-ringing' => $txnRemCount > 0]) v-pre>
+                <a href="{{ route('admin.reminders.index') }}" class="txn-head-icon" aria-label="Reminders" title="Reminders">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg>
+                    <span class="txn-rem-count" id="txn-rem-count" @if (! $txnRemCount) hidden @endif>{{ $txnRemCount > 99 ? '99+' : $txnRemCount }}</span>
+                </a>
+            </div>
+        @endif
+
         <!-- TXN: the bell, notifications inside Krayin (visits booked / moved / cancelled, "Can't finish").
              The list loads when it opens; the number is kept up to date with the unread counts (layouts/index). -->
         @php($txnBellCount = \Webkul\Admin\Support\Portal\Notifications::unreadCount((int) auth()->guard('user')->id()))

@@ -7,6 +7,7 @@
         'cancelled' => ['Cancelled', '#dc2626'],
         'problem' => ["Can't finish", '#dc2626'],
         'handled' => ['Handled', '#16a34a'],
+        'reminder' => ['Reminder', '#0e90d9'],
     ];
     [$kindLabel, $kindColor] = $kinds[$n->kind] ?? ['Notice', '#0e90d9'];
 @endphp

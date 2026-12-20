@@ -358,6 +358,41 @@ Leads page. Read-only: no lead or contact is changed.
 - Check: `tests/lead-finder-check.php` (own marked test leads, rolled back;
   also run by `scripts/test-on-copy.sh`).
 
+## Reminders (each office user's own)
+
+A reminder with a date and time that pops up on any Krayin page
+(`Support\Reminders\Reminders`, `ReminderSchedule`, `RemindersController`,
+views `reminders/*`; table `txn_reminders`, migration
+`2026_12_20_000100_create_txn_reminders`; since 2026-12-20).
+
+- **Only yours:** every reminder belongs to the user who made it; nobody
+  else sees, rings or changes it. Office staff only (worker-only My work
+  logins get 403). No role permission needed for the page (like the bell);
+  the sidebar shortcut has its own permission `reminders`. Everyone has
+  the alarm-clock button in the top bar, with the number ringing now.
+- **Page:** the "Next up" band (amber while something rings: Snooze / Done
+  right there), counts (ringing, today, next 7 days, repeating), Upcoming
+  grouped by day, Repeating, Done; Edit, Done / Skip next, Stop repeating,
+  Delete. Sound on / off (per browser).
+- **Composer:** title, note, day, one or more times a day, repeat Once /
+  Daily / Weekly (pick days; Weekdays / Weekends / Every day shortcuts) /
+  Monthly / Yearly, every N, ends never / on a date / after N times; a live
+  summary ("Every Mon, Wed and Fri at 9:00 AM and 3:00 PM") and the next 5
+  times. Monthly on the 31st rings on the last day of short months; Feb 29
+  on Feb 28. Times in the company time zone.
+- **Lead and contact pages:** a "Reminders" card with yours about that
+  customer and "+ Add reminder" (linked; the reminder then opens it).
+- **Ringing:** every open page asks every 15 seconds (`reminders.ringing`);
+  a due reminder rings once (also with two pages open), goes in the bell,
+  and shows a popup bottom-right with Snooze (10 min to start, −/+ through
+  5 min … 1 day), Done and Open. A soft chime plays once per ring; a
+  background tab says so in its title. Times missed while Krayin was closed
+  ring as one when it opens. No queue, scheduler or email involved; desktop
+  notifications outside the browser would need the https address.
+- **Done:** one-time → finished; repeating → waits for its next time (before
+  it rings: skips that one). **Stop repeating** ends a series.
+- Check: `tests/reminders-check.php` (also run by `scripts/test-on-copy.sh`).
+
 ## Customer emails in Mail > Sent
 
 Every customer email Krayin sends is copied into Krayin's own `emails`
