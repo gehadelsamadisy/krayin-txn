@@ -61,7 +61,8 @@ $check('Every 2 days', $fmt(ReminderSchedule::next($rule(['repeat' => 'daily', '
 $mwf = $rule(['repeat' => 'weekly', 'days' => [1, 3, 5], 'times' => ['15:00', '09:00']]); // 2027-01-04 is a Monday
 $check('Weekly Mon/Wed/Fri at 9 and 3: Monday 10:00 -> Monday 3 PM', $fmt(ReminderSchedule::next($mwf, $at('2027-01-04 10:00'))) === '2027-01-04 15:00');
 $check('... Monday 4 PM -> Wednesday 9 AM', $fmt(ReminderSchedule::next($mwf, $at('2027-01-04 16:00'))) === '2027-01-06 09:00');
-$check('Every other week on Mon/Wed/Fri: Friday of week 1 -> Monday of week 3', $fmt(ReminderSchedule::next($mwf + ['every' => 2], $at('2027-01-08 16:00'))) === '2027-01-18 09:00');
+$check('Every other week on Mon/Wed/Fri: Friday of week 1 -> Monday of week 3', $fmt(ReminderSchedule::next(array_merge($mwf, ['every' => 2]), $at('2027-01-08 16:00'))) === '2027-01-18 09:00',
+    $fmt(ReminderSchedule::next(array_merge($mwf, ['every' => 2]), $at('2027-01-08 16:00'))));
 $m31 = $rule(['repeat' => 'monthly', 'starts_on' => '2027-01-31']);
 $check('Monthly on the 31st: February -> its last day, then March 31', $fmt(ReminderSchedule::next($m31, $at('2027-01-31 10:00'))) === '2027-02-28 09:00'
     && $fmt(ReminderSchedule::next($m31, $at('2027-02-28 10:00'))) === '2027-03-31 09:00');
@@ -71,7 +72,8 @@ $check('Ends on a date: none after it', $fmt(ReminderSchedule::next($rule(['repe
 $check('Weekly without a day: never', ReminderSchedule::next($rule(['repeat' => 'weekly', 'days' => []]), $at('2027-01-01')) === null);
 $check('Words: "Every weekday at 9:00 AM"', ReminderSchedule::describe($rule(['repeat' => 'weekly', 'days' => [1, 2, 3, 4, 5]])) === 'Every weekday at 9:00 AM');
 $check('Words: "Every week on Mon, Wed and Fri at 9:00 AM and 3:00 PM"', ReminderSchedule::describe($mwf) === 'Every week on Mon, Wed and Fri at 9:00 AM and 3:00 PM', ReminderSchedule::describe($mwf));
-$check('Words: "Every 2 months on the 31st at 9:00 AM, 5 times"', ReminderSchedule::describe($m31 + ['every' => 2, 'ends' => 'after', 'ends_after' => 5]) === 'Every 2 months on the 31st at 9:00 AM, 5 times');
+$m31x = array_merge($m31, ['every' => 2, 'ends' => 'after', 'ends_after' => 5]);
+$check('Words: "Every 2 months on the 31st at 9:00 AM, 5 times"', ReminderSchedule::describe($m31x) === 'Every 2 months on the 31st at 9:00 AM, 5 times', ReminderSchedule::describe($m31x));
 $check('Words: once, until', str_starts_with(ReminderSchedule::describe($once), 'Once, Mon, Jan 4, 2027 at 9:00 AM')
     && str_ends_with(ReminderSchedule::describe($rule(['repeat' => 'daily', 'ends' => 'on', 'ends_on' => '2027-02-01'])), ', until Feb 1, 2027'));
 
@@ -182,10 +184,15 @@ try {
     $otherId = (int) DB::table('users')->where('id', '!=', $adminId)->value('id');
     if ($otherId) {
         $theirs = DB::table('txn_reminders')->insertGetId(['user_id' => $otherId, 'title' => 'Not yours', 'repeat' => 'none', 'every' => 1, 'times' => '["09:00"]', 'starts_on' => $future->toDateString(), 'ends' => 'never', 'next_at' => $now->subMinute()->utc()->toDateTimeString(), 'created_at' => now(), 'updated_at' => now()]);
-        $status = $call('POST', route('admin.reminders.act', $theirs, false), ['action' => 'done'])->getStatusCode();
+        // Refused: Krayin answers with its 404 page (status 404, or its HTML error page), never {"ok": true}.
+        $response = $call('POST', route('admin.reminders.act', $theirs, false), ['action' => 'done']);
+        $refusedAct = ! (json_decode((string) $response->getContent(), true)['ok'] ?? false)
+            && ($response->getStatusCode() === 404 || preg_match('/<title>\s*404\b/', (string) $response->getContent()) || $response->getStatusCode() >= 400);
         $json = json_decode((string) $call('GET', route('admin.reminders.ringing', [], false))->getContent(), true);
-        $check('Another user\'s reminder: not shown, not rung, can\'t be touched (404)', $status === 404 && ! collect($json['reminders'])->contains('id', $theirs)
-            && DB::table('txn_reminders')->find($theirs)->ringing_at === null);
+        $theirRow = DB::table('txn_reminders')->find($theirs);
+        $check('Another user\'s reminder: not shown, not rung, can\'t be touched', $refusedAct && ! collect($json['reminders'])->contains('id', $theirs)
+            && $theirRow->ringing_at === null && $theirRow->done_at === null,
+            'HTTP '.$response->getStatusCode().', ringing_at '.var_export($theirRow->ringing_at, true).', done_at '.var_export($theirRow->done_at, true));
     }
 
     $workerRole = \Webkul\Admin\Support\Portal\WorkerPortal::roleId();
