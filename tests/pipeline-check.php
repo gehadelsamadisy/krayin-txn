@@ -147,7 +147,9 @@ try {
     // =====================================================================
     $mainOrder = ['new', 'needs-review', 'contacted', 'appointment-set', 'appointment-canceled', 'prospect', 'negotiation', 'won', 'monthly-emails', 'lost'];
     $roofOrder = ['new', 'needs-review', 'waiting-roof-report', 'roof-report-received', 'contacted', 'appointment-set', 'appointment-canceled', 'prospect', 'negotiation', 'won', 'monthly-emails', 'lost'];
-    $check('Main pipeline: 10 stages in order', array_slice($codes($defaultId), 0, 10) === $mainOrder, json_encode($codes($defaultId)));
+    // Staff may add stages of their own in Krayin (e.g. "Contact Initiated"): only ours are checked, in order.
+    $ourMain = array_values(array_filter($codes($defaultId), fn ($code) => in_array($code, $mainOrder, true)));
+    $check('Main pipeline: its 10 stages in order (stages staff added are allowed)', $ourMain === $mainOrder, json_encode($codes($defaultId)));
     $check('Roof pipeline exists with its 12 stages in order', $roofId > 0 && array_slice($codes($roofId), 0, 12) === $roofOrder, json_encode($roofId ? $codes($roofId) : []));
 
     $expectedNames = [
@@ -155,12 +157,14 @@ try {
         'appointment-set' => 'Appointment Scheduled', 'appointment-canceled' => 'Canceled',
         'prospect' => 'Visit Done', 'negotiation' => 'Estimate Sent', 'won' => 'Won - Job Sold', 'monthly-emails' => 'Monthly Emails', 'lost' => 'Lost',
     ];
+    // Staff may rename stages in Krayin (automation follows roles, not names): every
+    // stage must still be there with a name; the shipped names are only shown.
     foreach ([$defaultId => 'Main', $roofId => 'Roof'] as $pipelineId => $label) {
         $actual = array_intersect_key($names($pipelineId), $expectedNames);
         ksort($actual);
-        $wanted = $expectedNames;
-        ksort($wanted);
-        $check("{$label} pipeline: stage names", $actual === $wanted, json_encode($actual));
+        $check("{$label} pipeline: every stage there with a name (renames allowed)",
+            array_keys($actual) === collect(array_keys($expectedNames))->sort()->values()->all() && ! array_filter($actual, fn ($name) => trim((string) $name) === ''),
+            json_encode(array_diff_assoc($actual, $expectedNames) ?: 'shipped names'));
     }
 
     // Krayin's board keys its columns by position: a repeated number hides a column.
@@ -184,8 +188,10 @@ try {
     $odd = $makeLead('Pool cleaning', $makePerson());
     $result = $triage->check($odd);
     $check('Unknown service -> Needs Review, tagged', $at($odd) === [$defaultId, 'needs-review'] && $result['review'] && $tagged($odd), $where($odd).' '.$result['next_action']);
-    $check('The move is in the lead\'s history', DB::table('lead_activities')->join('activities', 'activities.id', '=', 'lead_activities.activity_id')
-        ->where('lead_activities.lead_id', $odd->id)->where('activities.type', 'system')->where('activities.additional', 'like', '%Needs Review%')->exists());
+    // The history names the stage as it is called now (staff may have renamed it, e.g. "Pending Review").
+    $reviewName = (string) DB::table('lead_pipeline_stages')->where('lead_pipeline_id', $defaultId)->where('code', 'needs-review')->value('name');
+    $check('The move is in the lead\'s history', $reviewName !== '' && DB::table('lead_activities')->join('activities', 'activities.id', '=', 'lead_activities.activity_id')
+        ->where('lead_activities.lead_id', $odd->id)->where('activities.type', 'system')->where('activities.additional', 'like', '%'.$reviewName.'%')->exists(), "looked for \"{$reviewName}\"");
 
     $setTitle($odd, 'Gutter repair');
     $result = $triage->check($fresh($odd));
